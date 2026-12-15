@@ -33,6 +33,10 @@ target/
 .DS_Store
 Thumbs.db
 
+# Generated static assets copied for production JAR builds
+backend/src/main/resources/static/assets/
+backend/src/main/resources/static/index.html
+
 # Logs and temporary files
 *.log
 *.tmp
