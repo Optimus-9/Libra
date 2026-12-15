@@ -4,6 +4,7 @@ import { ToastProvider } from '@/context/ToastContext';
 import { ProtectedRoute } from '@/components/ProtectedRoute';
 import AboutPage from '@/pages/AboutPage';
 import AdminBooksPage from '@/pages/AdminBooksPage';
+import AdminLoansPage from '@/pages/AdminLoansPage';
 import AdminStudentsPage from '@/pages/AdminStudentsPage';
 import BookDetailPage from '@/pages/BookDetailPage';
 import BooksPage from '@/pages/BooksPage';
@@ -12,6 +13,7 @@ import LibrarianDashboardPage from '@/pages/LibrarianDashboardPage';
 import LoginPage from '@/pages/LoginPage';
 import NotFoundPage from '@/pages/NotFoundPage';
 import StudentDashboardPage from '@/pages/StudentDashboardPage';
+import StudentLoansPage from '@/pages/StudentLoansPage';
 
 export default function App() {
   return (
@@ -28,6 +30,14 @@ export default function App() {
               element={
                 <ProtectedRoute allowedRoles={['STUDENT']}>
                   <StudentDashboardPage />
+                </ProtectedRoute>
+              }
+            />
+            <Route
+              path="/app/my-loans"
+              element={
+                <ProtectedRoute allowedRoles={['STUDENT']}>
+                  <StudentLoansPage />
                 </ProtectedRoute>
               }
             />
@@ -53,6 +63,14 @@ export default function App() {
               element={
                 <ProtectedRoute allowedRoles={['LIBRARIAN']}>
                   <LibrarianDashboardPage />
+                </ProtectedRoute>
+              }
+            />
+            <Route
+              path="/admin/loans"
+              element={
+                <ProtectedRoute allowedRoles={['LIBRARIAN']}>
+                  <AdminLoansPage />
                 </ProtectedRoute>
               }
             />

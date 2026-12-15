@@ -17,9 +17,12 @@ import com.libra.exception.ConflictException;
 import com.libra.exception.ResourceNotFoundException;
 import com.libra.exception.ValidationException;
 import com.libra.model.Book;
+import com.libra.model.LoanStatus;
 import com.libra.model.Role;
 import com.libra.model.ShelfLocation;
 import com.libra.repository.BookRepository;
+import com.libra.repository.LoanRepository;
+import com.libra.repository.UserRepository;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.ZoneOffset;
@@ -35,15 +38,28 @@ class BookServiceTest {
     private static final Instant NOW = Instant.parse("2026-12-15T12:00:00Z");
 
     private BookRepository bookRepository;
+    private LoanRepository loanRepository;
     private MongoTemplate mongoTemplate;
     private BookService bookService;
 
     @BeforeEach
     void setUp() {
         bookRepository = mock(BookRepository.class);
+        loanRepository = mock(LoanRepository.class);
         mongoTemplate = mock(MongoTemplate.class);
+        UserRepository userRepository = mock(UserRepository.class);
         Clock fixedClock = Clock.fixed(NOW, ZoneOffset.UTC);
-        bookService = new BookService(bookRepository, mongoTemplate, fixedClock);
+        FineCalculator fineCalculator = new FineCalculator(fixedClock);
+        LoanTransactionService txService = new LoanTransactionService(
+                bookRepository,
+                userRepository,
+                loanRepository,
+                mongoTemplate,
+                fineCalculator,
+                new LoanMapper(fineCalculator),
+                fixedClock);
+        CirculationCoordinator coordinator = new CirculationCoordinator(txService);
+        bookService = new BookService(bookRepository, mongoTemplate, coordinator, fixedClock);
     }
 
     @Test
@@ -149,6 +165,7 @@ class BookServiceTest {
                 NOW,
                 NOW);
         when(bookRepository.findById("book-010")).thenReturn(Optional.of(partiallyBorrowed));
+        when(loanRepository.countByBookIdAndStatus("book-010", LoanStatus.ACTIVE)).thenReturn(2L);
 
         assertThrows(
                 ConflictException.class,

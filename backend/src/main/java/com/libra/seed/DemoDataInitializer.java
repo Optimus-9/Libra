@@ -1,16 +1,23 @@
 package com.libra.seed;
 
 import com.libra.model.Book;
+import com.libra.model.Loan;
+import com.libra.model.LoanStatus;
 import com.libra.model.ShelfLocation;
 import com.libra.model.User;
 import com.libra.repository.BookRepository;
+import com.libra.repository.LoanRepository;
 import com.libra.repository.UserRepository;
 import com.libra.security.PasswordPolicy;
+import com.libra.service.FineCalculator;
 import java.security.SecureRandom;
 import java.time.Clock;
 import java.time.Instant;
+import java.time.LocalDate;
+import java.util.ArrayList;
 import java.util.Base64;
 import java.util.List;
+import java.util.Optional;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
@@ -34,7 +41,9 @@ public class DemoDataInitializer implements ApplicationRunner {
 
     private final UserRepository userRepository;
     private final BookRepository bookRepository;
+    private final LoanRepository loanRepository;
     private final PasswordEncoder passwordEncoder;
+    private final FineCalculator fineCalculator;
     private final Clock clock;
     private final boolean seedEnabled;
     private final String mongoUri;
@@ -47,7 +56,9 @@ public class DemoDataInitializer implements ApplicationRunner {
     public DemoDataInitializer(
             UserRepository userRepository,
             BookRepository bookRepository,
+            LoanRepository loanRepository,
             PasswordEncoder passwordEncoder,
+            FineCalculator fineCalculator,
             Clock clock,
             @Value("${libra.seed.enabled:false}") boolean seedEnabled,
             @Value("${spring.mongodb.uri:}") String mongoUri,
@@ -57,7 +68,9 @@ public class DemoDataInitializer implements ApplicationRunner {
             @Value("${libra.seed.student-password:}") String studentPassword) {
         this.userRepository = userRepository;
         this.bookRepository = bookRepository;
+        this.loanRepository = loanRepository;
         this.passwordEncoder = passwordEncoder;
+        this.fineCalculator = fineCalculator;
         this.clock = clock;
         this.seedEnabled = seedEnabled;
         this.mongoUri = mongoUri;
@@ -83,12 +96,14 @@ public class DemoDataInitializer implements ApplicationRunner {
         Instant now = Instant.now(clock);
         int insertedUsers = seedUsers(now);
         int insertedBooks = seedBooks(now);
+        int insertedLoans = seedLoans(now);
         verifyInventoryInvariants();
 
         log.info(
-                "Demo seed complete: inserted {} user(s) and {} book(s); existing records preserved.",
+                "Demo seed complete: inserted {} user(s), {} book(s), and {} loan(s); existing records preserved.",
                 insertedUsers,
-                insertedBooks);
+                insertedBooks,
+                insertedLoans);
     }
 
     private int seedUsers(Instant now) {
@@ -183,15 +198,139 @@ public class DemoDataInitializer implements ApplicationRunner {
         return inserted;
     }
 
+    private int seedLoans(Instant now) {
+        LocalDate today = fineCalculator.today();
+        int inserted = 0;
+        for (LoanSeedSpec spec : buildDemoLoans(today)) {
+            if (loanRepository.existsById(spec.id())) {
+                continue;
+            }
+            if (!userRepository.existsById(spec.studentId())) {
+                continue;
+            }
+            Optional<Book> maybeBook = bookRepository.findById(spec.bookId());
+            if (maybeBook.isEmpty()) {
+                continue;
+            }
+            Book book = maybeBook.get();
+            LocalDate issueDate = today.minusDays(spec.issuedDaysAgo());
+            LocalDate dueDate = issueDate.plusDays(FineCalculator.STANDARD_LOAN_DAYS);
+            Instant createdAt = now.minusSeconds(spec.issuedDaysAgo() * 86400L);
+
+            Loan loan;
+            if (spec.returnedDaysAfterIssue() == null) {
+                if (book.isArchived() || book.getAvailableCopies() <= 0) {
+                    continue;
+                }
+                if (loanRepository.existsByStudentIdAndBookIdAndStatus(
+                        spec.studentId(), spec.bookId(), LoanStatus.ACTIVE)) {
+                    continue;
+                }
+                book.checkoutCopy(now);
+                bookRepository.save(book);
+                loan = Loan.issue(
+                        spec.id(),
+                        spec.studentId(),
+                        spec.bookId(),
+                        issueDate,
+                        dueDate,
+                        "user-librarian-001",
+                        createdAt);
+            } else {
+                LocalDate returnDate = issueDate.plusDays(spec.returnedDaysAfterIssue());
+                if (returnDate.isAfter(today)) {
+                    returnDate = today;
+                }
+                long finePaise = fineCalculator.calculateFinePaise(dueDate, returnDate);
+                boolean settled = finePaise == 0L || spec.fineSettled();
+                loan = new Loan(
+                        spec.id(),
+                        spec.studentId(),
+                        spec.bookId(),
+                        issueDate,
+                        dueDate,
+                        returnDate,
+                        LoanStatus.RETURNED,
+                        0,
+                        finePaise,
+                        settled,
+                        settled && finePaise > 0 ? now.minusSeconds(3600L) : null,
+                        settled && finePaise > 0 ? "user-librarian-001" : null,
+                        "user-librarian-001",
+                        "user-librarian-001",
+                        createdAt);
+            }
+            loanRepository.save(loan);
+            inserted++;
+        }
+        return inserted;
+    }
+
     private void verifyInventoryInvariants() {
         for (Book book : bookRepository.findAll()) {
+            long activeLoans = loanRepository.countByBookIdAndStatus(book.getId(), LoanStatus.ACTIVE);
             if (book.getTotalCopies() < 0
                     || book.getAvailableCopies() < 0
-                    || book.getAvailableCopies() > book.getTotalCopies()) {
+                    || book.getAvailableCopies() > book.getTotalCopies()
+                    || book.getAvailableCopies() + activeLoans != book.getTotalCopies()) {
                 throw new IllegalStateException(
                         "Inventory invariant violated for book " + book.getId());
             }
         }
+    }
+
+    private List<LoanSeedSpec> buildDemoLoans(LocalDate today) {
+        List<LoanSeedSpec> specs = new ArrayList<>();
+        // Ananya Verma (user-student-001): 1 due-soon (issued 13d ago -> due tomorrow), 1 overdue (issued 18d ago -> 4d late),
+        // plus rich Programming history so student still has 1 free slot out of 3.
+        specs.add(new LoanSeedSpec("loan-001", "user-student-001", "book-010", 13, null, false));
+        specs.add(new LoanSeedSpec("loan-002", "user-student-001", "book-012", 18, null, false));
+        specs.add(new LoanSeedSpec("loan-003", "user-student-001", "book-001", 42, 10, false));
+        specs.add(new LoanSeedSpec("loan-004", "user-student-001", "book-002", 34, 17, true));
+        specs.add(new LoanSeedSpec("loan-005", "user-student-001", "book-003", 28, 12, false));
+        specs.add(new LoanSeedSpec("loan-006", "user-student-001", "book-005", 22, 14, false));
+
+        // Exhaust both copies of book-015 (SICP, totalCopies=2) for unavailable title & future P1 tests
+        specs.add(new LoanSeedSpec("loan-007", "user-student-002", "book-015", 5, null, false));
+        specs.add(new LoanSeedSpec("loan-008", "user-student-003", "book-015", 12, null, false));
+
+        // Additional realistic active loans across students (respecting <= 3 active per student)
+        specs.add(new LoanSeedSpec("loan-009", "user-student-002", "book-001", 2, null, false));
+        specs.add(new LoanSeedSpec("loan-010", "user-student-003", "book-011", 16, null, false));
+        specs.add(new LoanSeedSpec("loan-011", "user-student-004", "book-017", 1, null, false));
+        specs.add(new LoanSeedSpec("loan-012", "user-student-004", "book-019", 19, null, false));
+        specs.add(new LoanSeedSpec("loan-013", "user-student-005", "book-029", 4, null, false));
+        specs.add(new LoanSeedSpec("loan-014", "user-student-006", "book-006", 13, null, false));
+        specs.add(new LoanSeedSpec("loan-015", "user-student-007", "book-023", 6, null, false));
+        specs.add(new LoanSeedSpec("loan-016", "user-student-008", "book-035", 17, null, false));
+        specs.add(new LoanSeedSpec("loan-017", "user-student-009", "book-013", 0, null, false));
+        specs.add(new LoanSeedSpec("loan-018", "user-student-010", "book-040", 3, null, false));
+        specs.add(new LoanSeedSpec("loan-019", "user-student-011", "book-018", 12, null, false));
+
+        // Returned historical loans (mix of on-time, late settled, and late unsettled fines; spread over last 45 days)
+        // Note: user-student-012 intentionally kept with zero loans for cold-start fallback testing.
+        int loanSeq = 20;
+        String[] activeBooks = {
+            "book-001", "book-003", "book-004", "book-007", "book-008", "book-010",
+            "book-011", "book-014", "book-017", "book-020", "book-023", "book-024",
+            "book-029", "book-030", "book-035", "book-036", "book-040", "book-041"
+        };
+        int[] returnDurations = {8, 11, 14, 16, 9, 13, 19, 10, 12, 17, 7, 14};
+        for (int i = 0; i < 42; i++) {
+            String studentId = String.format("user-student-%03d", 2 + (i % 10));
+            String bookId = activeBooks[i % activeBooks.length];
+            int issuedDaysAgo = 20 + (i % 28);
+            int duration = returnDurations[i % returnDurations.length];
+            boolean settled = (i % 2) == 0; // leaves both settled and unsettled overdue fines for circulation testing
+            specs.add(new LoanSeedSpec(
+                    String.format("loan-%03d", loanSeq++),
+                    studentId,
+                    bookId,
+                    issuedDaysAgo,
+                    duration,
+                    settled));
+        }
+        return specs;
     }
 
     private String generateRandomPassword() {
@@ -266,6 +405,15 @@ public class DemoDataInitializer implements ApplicationRunner {
 
                 // Archived historical title (visible to librarians only)
                 new BookSeedSpec("book-045", "Legacy Systems Archive (1st Ed.)", "G. Subramanian", null, "Computer Science", List.of("archive", "legacy"), "Retired first-edition reference kept solely for historical circulation records.", null, "1", "CS-09", "Z", 1, true));
+    }
+
+    private record LoanSeedSpec(
+            String id,
+            String studentId,
+            String bookId,
+            int issuedDaysAgo,
+            Integer returnedDaysAfterIssue,
+            boolean fineSettled) {
     }
 
     private record StudentSeedSpec(

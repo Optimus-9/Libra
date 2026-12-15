@@ -1,6 +1,8 @@
 package com.libra.config;
 
 import com.libra.model.Book;
+import com.libra.model.Loan;
+import com.libra.model.LoanStatus;
 import com.libra.model.User;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -53,7 +55,8 @@ public class MongoIndexInitializer implements ApplicationRunner {
 
         ensureUserIndexes();
         ensureBookIndexes();
-        log.info("Verified MongoDB indexes for users and books collections.");
+        ensureLoanIndexes();
+        log.info("Verified MongoDB indexes for users, books, and loans collections.");
     }
 
     private void ensureUserIndexes() {
@@ -95,5 +98,32 @@ public class MongoIndexInitializer implements ApplicationRunner {
                         .on("archived", Sort.Direction.ASC)
                         .on("availableCopies", Sort.Direction.ASC)
                         .named("archived_available_idx"));
+    }
+
+    private void ensureLoanIndexes() {
+        var ops = mongoTemplate.indexOps(Loan.class);
+        ops.createIndex(
+                new Index()
+                        .on("studentId", Sort.Direction.ASC)
+                        .on("status", Sort.Direction.ASC)
+                        .named("loan_student_status_idx"));
+        ops.createIndex(
+                new Index()
+                        .on("bookId", Sort.Direction.ASC)
+                        .on("status", Sort.Direction.ASC)
+                        .named("loan_book_status_idx"));
+        ops.createIndex(
+                new Index()
+                        .on("issueDate", Sort.Direction.DESC)
+                        .named("loan_issue_date_idx"));
+        ops.createIndex(
+                new Index()
+                        .on("studentId", Sort.Direction.ASC)
+                        .on("bookId", Sort.Direction.ASC)
+                        .unique()
+                        .named("loan_active_unique_idx")
+                        .partial(
+                                PartialIndexFilter.of(
+                                        Criteria.where("status").is(LoanStatus.ACTIVE.name()))));
     }
 }

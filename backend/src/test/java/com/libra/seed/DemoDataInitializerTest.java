@@ -12,7 +12,9 @@ import com.libra.exception.ValidationException;
 import com.libra.model.Book;
 import com.libra.model.User;
 import com.libra.repository.BookRepository;
+import com.libra.repository.LoanRepository;
 import com.libra.repository.UserRepository;
+import com.libra.service.FineCalculator;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.ZoneOffset;
@@ -29,11 +31,15 @@ class DemoDataInitializerTest {
     void doesNothingWhenSeedDisabled() {
         UserRepository userRepo = mock(UserRepository.class);
         BookRepository bookRepo = mock(BookRepository.class);
+        LoanRepository loanRepo = mock(LoanRepository.class);
+        Clock fixedClock = Clock.fixed(NOW, ZoneOffset.UTC);
         DemoDataInitializer initializer = new DemoDataInitializer(
                 userRepo,
                 bookRepo,
+                loanRepo,
                 new BCryptPasswordEncoder(),
-                Clock.fixed(NOW, ZoneOffset.UTC),
+                new FineCalculator(fixedClock),
+                fixedClock,
                 false,
                 "mongodb://unconfigured.invalid:27017/libra_db",
                 "librarian@example.test",
@@ -43,19 +49,24 @@ class DemoDataInitializerTest {
 
         initializer.run(new DefaultApplicationArguments());
 
-        verifyNoInteractions(userRepo, bookRepo);
+        verifyNoInteractions(userRepo, bookRepo, loanRepo);
     }
 
     @Test
     void failsVisiblyWhenSeedEnabledWithoutValidPasswordsOrUri() {
         UserRepository userRepo = mock(UserRepository.class);
         BookRepository bookRepo = mock(BookRepository.class);
+        LoanRepository loanRepo = mock(LoanRepository.class);
+        Clock fixedClock = Clock.fixed(NOW, ZoneOffset.UTC);
+        FineCalculator fineCalculator = new FineCalculator(fixedClock);
 
         DemoDataInitializer missingUri = new DemoDataInitializer(
                 userRepo,
                 bookRepo,
+                loanRepo,
                 new BCryptPasswordEncoder(),
-                Clock.fixed(NOW, ZoneOffset.UTC),
+                fineCalculator,
+                fixedClock,
                 true,
                 "mongodb://unconfigured.invalid:27017/libra_db",
                 "librarian@example.test",
@@ -68,8 +79,10 @@ class DemoDataInitializerTest {
         DemoDataInitializer weakPass = new DemoDataInitializer(
                 userRepo,
                 bookRepo,
+                loanRepo,
                 new BCryptPasswordEncoder(),
-                Clock.fixed(NOW, ZoneOffset.UTC),
+                fineCalculator,
+                fixedClock,
                 true,
                 "mongodb+srv://user:pass@libracluster.example.mongodb.net/libra_db",
                 "librarian@example.test",
@@ -84,18 +97,23 @@ class DemoDataInitializerTest {
     void insertsExpectedRecordsWhenAbsentAndSkipsExistingIdempotently() {
         UserRepository userRepo = mock(UserRepository.class);
         BookRepository bookRepo = mock(BookRepository.class);
+        LoanRepository loanRepo = mock(LoanRepository.class);
         when(userRepo.existsById(any())).thenReturn(false);
         when(userRepo.existsByEmail(any())).thenReturn(false);
         when(userRepo.existsByStudentCode(any())).thenReturn(false);
         when(bookRepo.existsById(any())).thenReturn(false);
         when(bookRepo.existsByIsbn(any())).thenReturn(false);
         when(bookRepo.findAll()).thenReturn(List.of());
+        when(loanRepo.existsById(any())).thenReturn(false);
 
+        Clock fixedClock = Clock.fixed(NOW, ZoneOffset.UTC);
         DemoDataInitializer initializer = new DemoDataInitializer(
                 userRepo,
                 bookRepo,
+                loanRepo,
                 new BCryptPasswordEncoder(),
-                Clock.fixed(NOW, ZoneOffset.UTC),
+                new FineCalculator(fixedClock),
+                fixedClock,
                 true,
                 "mongodb+srv://user:pass@libracluster.example.mongodb.net/libra_db",
                 "librarian@example.test",

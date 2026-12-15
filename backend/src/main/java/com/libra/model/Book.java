@@ -164,6 +164,28 @@ public class Book {
         this.updatedAt = now;
     }
 
+    public void checkoutCopy(Instant now) {
+        if (this.archived) {
+            throw new ConflictException("BOOK_ARCHIVED", "Archived books cannot be issued.");
+        }
+        if (this.availableCopies <= 0) {
+            throw new ConflictException(
+                    "BOOK_UNAVAILABLE", "No unallocated copies are available for this title.");
+        }
+        this.availableCopies -= 1;
+        this.updatedAt = now;
+    }
+
+    public void checkinCopy(Instant now) {
+        if (this.availableCopies >= this.totalCopies) {
+            throw new ConflictException(
+                    "STOCK_CONFLICT",
+                    "Available copies already match total inventory for this title.");
+        }
+        this.availableCopies += 1;
+        this.updatedAt = now;
+    }
+
     public int getAllocatedCopies() {
         return totalCopies - availableCopies;
     }

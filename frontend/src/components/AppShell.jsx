@@ -1,8 +1,10 @@
 import { useState } from 'react';
 import { Link, NavLink, useNavigate } from 'react-router-dom';
 import {
+  ArrowLeftRight,
   BookCopy,
   BookOpen,
+  ClipboardList,
   Info,
   LayoutDashboard,
   Library,
@@ -27,6 +29,7 @@ function AppShell({ children }) {
   const navItems = isLibrarian
     ? [
         { to: '/admin/dashboard', label: 'Dashboard', icon: LayoutDashboard },
+        { to: '/admin/loans', label: 'Circulation', icon: ArrowLeftRight },
         { to: '/admin/books', label: 'Manage Books', icon: BookCopy },
         { to: '/admin/students', label: 'Student Directory', icon: Users },
         { to: '/app/books', label: 'Browse Catalogue', icon: Library },
@@ -34,6 +37,7 @@ function AppShell({ children }) {
       ]
     : [
         { to: '/app/dashboard', label: 'Dashboard', icon: LayoutDashboard },
+        { to: '/app/my-loans', label: 'My Loans', icon: ClipboardList },
         { to: '/app/books', label: 'Catalogue', icon: Library },
         { to: '/about', label: 'About Libra', icon: Info },
       ];

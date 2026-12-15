@@ -61,3 +61,11 @@ This log records every environment adaptation, dependency pin, and clarification
   - Remove `&authMechanism=SCRAM-SHA-256` from `local startup script` and unset conflicting `SPRING_MONGODB_URI` / `SPRING_DATA_MONGODB_URI` environment variables before constructing `MONGODB_URI`.
   - Default `jdk.tls.namedGroups` to `x25519,secp256r1,secp384r1` at JVM startup in `LibraApplication.main` (when not explicitly overridden) and pass `-Dspring-boot.run.jvmArguments=-Djdk.tls.namedGroups=x25519,secp256r1,secp384r1` in `start-backend.ps1`.
 - **Rationale**: Eliminates Atlas `error 8000` auth failures and intermittent JDK 26 TLS handshake alerts while preserving full TLS 1.3 transport security and standard driver authentication.
+
+## D-010: Fine Settlement & Circulation Summary Endpoints
+
+- **Context**: specifies tracking assessed fines (`finalFinePaise`) cleanly without payment gateway processing, and reserves full analytics (7-day borrowing trend + top 5 titles)  `/api/analytics`. the system additionally requires fine settlement tracking and live circulation metrics on dashboards.
+- **Decision**:
+  - Add `fineSettled`, `fineSettledAt`, and `fineSettledBy` fields on `Loan`, initialized to `fineSettled = (finalFinePaise == 0)` upon return and updated transactionally via `POST /api/loans/{id}/settle-fine` (`LIBRARIAN` + CSRF).
+  - Add lightweight `GET /api/loans/summary` (`LIBRARIAN`) alongside `GET /api/student/dashboard` (`STUDENT`) so dashboards display real MongoDB-backed circulation and fine totals directly while keeping full `/api/analytics` and `/api/recommendations` cleanly modularized.
+  - Route `BookService.adjustStock` and `BookService.archiveBook` through `CirculationCoordinator` -> `LoanTransactionService` alongside `issueBook`, `returnBook`, and `settleFine` so one shared `ReentrantLock` serializes all stock- and loan-mutating transactions cleanly.

@@ -79,6 +79,12 @@ public class SecurityConfig {
                         .hasRole("LIBRARIAN")
                         .requestMatchers("/api/students", "/api/students/**")
                         .hasRole("LIBRARIAN")
+                        .requestMatchers(HttpMethod.GET, "/api/loans/me")
+                        .hasRole("STUDENT")
+                        .requestMatchers(HttpMethod.GET, "/api/student/dashboard")
+                        .hasRole("STUDENT")
+                        .requestMatchers("/api/loans", "/api/loans/**")
+                        .hasRole("LIBRARIAN")
                         .anyRequest()
                         .authenticated())
                 .exceptionHandling(exceptions -> exceptions

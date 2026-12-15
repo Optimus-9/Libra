@@ -197,4 +197,52 @@ export async function updateStudentProfile(id, payload) {
   return response.data;
 }
 
+// Circulation & Fines
+export async function fetchMyLoans(params = {}, signal) {
+  const cleanParams = {};
+  if (params.status) cleanParams.status = params.status;
+  const response = await apiClient.get('/loans/me', { params: cleanParams, signal });
+  return response.data;
+}
+
+export async function fetchStudentDashboard(signal) {
+  const response = await apiClient.get('/student/dashboard', { signal });
+  return response.data;
+}
+
+export async function fetchLoans(params = {}, signal) {
+  const cleanParams = {
+    page: params.page ?? 0,
+    size: params.size ?? 20,
+  };
+  if (params.status) cleanParams.status = params.status;
+  if (params.overdueOnly) cleanParams.overdueOnly = true;
+  if (params.unsettledFineOnly) cleanParams.unsettledFineOnly = true;
+  if (params.studentId) cleanParams.studentId = params.studentId;
+  if (params.bookId) cleanParams.bookId = params.bookId;
+  if (params.q && params.q.trim()) cleanParams.q = params.q.trim();
+  const response = await apiClient.get('/loans', { params: cleanParams, signal });
+  return response.data;
+}
+
+export async function fetchCirculationSummary(signal) {
+  const response = await apiClient.get('/loans/summary', { signal });
+  return response.data;
+}
+
+export async function issueLoan(payload) {
+  const response = await apiClient.post('/loans/issue', payload);
+  return response.data;
+}
+
+export async function returnLoan(loanId) {
+  const response = await apiClient.post(`/loans/${encodeURIComponent(loanId)}/return`);
+  return response.data;
+}
+
+export async function settleLoanFine(loanId) {
+  const response = await apiClient.post(`/loans/${encodeURIComponent(loanId)}/settle-fine`);
+  return response.data;
+}
+
 export default apiClient;

@@ -37,11 +37,17 @@ public class BookService {
 
     private final BookRepository bookRepository;
     private final MongoTemplate mongoTemplate;
+    private final CirculationCoordinator circulationCoordinator;
     private final Clock clock;
 
-    public BookService(BookRepository bookRepository, MongoTemplate mongoTemplate, Clock clock) {
+    public BookService(
+            BookRepository bookRepository,
+            MongoTemplate mongoTemplate,
+            CirculationCoordinator circulationCoordinator,
+            Clock clock) {
         this.bookRepository = bookRepository;
         this.mongoTemplate = mongoTemplate;
+        this.circulationCoordinator = circulationCoordinator;
         this.clock = clock;
     }
 
@@ -172,19 +178,11 @@ public class BookService {
     }
 
     public BookResponse adjustStock(String id, AdjustStockRequest request) {
-        Book book = bookRepository
-                .findById(id)
-                .orElseThrow(() -> new ResourceNotFoundException("Book not found."));
-        book.adjustStock(request.totalCopies(), book.getAllocatedCopies(), Instant.now(clock));
-        return BookResponse.from(bookRepository.save(book));
+        return circulationCoordinator.adjustBookStock(id, request.totalCopies());
     }
 
     public void archiveBook(String id) {
-        Book book = bookRepository
-                .findById(id)
-                .orElseThrow(() -> new ResourceNotFoundException("Book not found."));
-        book.archive(book.getAllocatedCopies(), Instant.now(clock));
-        bookRepository.save(book);
+        circulationCoordinator.archiveBook(id);
     }
 
     private static BookSearchResult toSearchResult(Book book, String normalizedQuery) {

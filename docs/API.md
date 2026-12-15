@@ -1,4 +1,4 @@
-# Libra — REST API Contract (the system)
+# Libra — REST API Contract (the system & 2)
 
 All endpoints are served under `/api` on the same origin as the frontend (`http://localhost:8080` directly or via Vite proxy at `http://localhost:5173/api`).
 
@@ -37,7 +37,7 @@ Returned for all `4xx` / `5xx` errors (no HTML redirects or stack traces).
 }
 ```
 
-Common error codes: `VALIDATION_ERROR` (400), `UNAUTHENTICATED` (401), `INVALID_CREDENTIALS` (401), `FORBIDDEN` (403), `CSRF_INVALID` (403), `NOT_FOUND` (404), `DUPLICATE_ISBN` (409), `DUPLICATE_EMAIL` (409), `DUPLICATE_STUDENT_CODE` (409), `STOCK_CONFLICT` (409), `BOOK_ARCHIVED` (409), `ROLE_CONFLICT` (409), `DATABASE_UNAVAILABLE` (503).
+Common error codes: `VALIDATION_ERROR` (400), `UNAUTHENTICATED` (401), `INVALID_CREDENTIALS` (401), `FORBIDDEN` (403), `CSRF_INVALID` (403), `NOT_FOUND` (404), `DUPLICATE_ISBN` (409), `DUPLICATE_EMAIL` (409), `DUPLICATE_STUDENT_CODE` (409), `STOCK_CONFLICT` (409), `BOOK_ARCHIVED` (409), `BOOK_UNAVAILABLE` (409), `MEMBER_INACTIVE` (409), `LOAN_LIMIT_REACHED` (409), `DUPLICATE_ACTIVE_LOAN` (409), `LOAN_ALREADY_RETURNED` (409), `LOAN_STILL_ACTIVE` (409), `NO_FINE_ASSESSED` (409), `FINE_ALREADY_SETTLED` (409), `TRANSACTION_CONFLICT` (409), `ROLE_CONFLICT` (409), `DATABASE_UNAVAILABLE` (503).
 
 ---
 
@@ -136,3 +136,41 @@ curl -b cookies.txt -s http://localhost:8080/api/auth/me
 | `GET` | `/api/students` | `LIBRARIAN` | Query: `q`, `page`, `size` -> `PageResponse<UserSummary>` |
 | `POST` | `/api/students` | `LIBRARIAN` + CSRF | `CreateStudentRequest` -> `201` `UserSummary` |
 | `PUT` | `/api/students/{id}` | `LIBRARIAN` + CSRF | `UpdateStudentRequest` (`name`, `department`, `preferredCategories`) -> `200` `UserSummary` |
+
+---
+
+## 5. Circulation, Fines & Dashboard Summary
+
+| Method | Path | Access | Contract |
+|---|---|---|---|
+| `POST` | `/api/loans/issue` | `LIBRARIAN` + CSRF | `{ "studentId": "...", "bookId": "..." }` -> `201` `LoanResponse` (14-day default due date in `Asia/Kolkata`, atomic copy decrement inside `MongoTransactionManager`) |
+| `POST` | `/api/loans/{id}/return` | `LIBRARIAN` + CSRF | No body -> `200` `LoanResponse` (computes `finalFinePaise` at INR 5 / 500 paise per overdue calendar day, restores stock once; `409 LOAN_ALREADY_RETURNED` on repeat return) |
+| `POST` | `/api/loans/{id}/settle-fine` | `LIBRARIAN` + CSRF | No body -> `200` `LoanResponse` (marks positive assessed `finalFinePaise` on a returned loan as settled) |
+| `GET` | `/api/loans` | `LIBRARIAN` | Query: `status` (`ACTIVE\|RETURNED`), `overdueOnly`, `unsettledFineOnly`, `studentId`, `bookId`, `q`, `page`, `size` -> `PageResponse<LoanResponse>` |
+| `GET` | `/api/loans/summary` | `LIBRARIAN` | `200` `CirculationSummaryResponse` (live active/overdue/due-soon/returned loan counts, fine totals, copy stock totals, active student count) |
+| `GET` | `/api/loans/me` | `STUDENT` | Query: optional `status` (`ACTIVE\|RETURNED`) -> `200` `LoanResponse[]` newest first, strictly scoped to authenticated student |
+| `GET` | `/api/student/dashboard` | `STUDENT` | `200` `StudentDashboardResponse` (`activeLoanCount`, `overdueCount`, `dueSoonCount`, `completedLoanCount`, `currentFinePaise`, `unsettledFinePaise`, `maxActiveLoans`) |
+
+### `LoanResponse`
+```json
+{
+  "id": "loan-002",
+  "studentId": "user-student-001",
+  "studentName": "Ananya Verma",
+  "studentCode": "STU-2026-001",
+  "bookId": "book-012",
+  "bookTitle": "Operating System Concepts",
+  "bookAuthor": "Abraham Silberschatz",
+  "issueDate": "2026-11-28",
+  "dueDate": "2026-12-12",
+  "returnDate": null,
+  "status": "ACTIVE",
+  "renewalCount": 0,
+  "finePaise": 2000,
+  "fineSettled": false,
+  "fineSettledAt": null,
+  "overdue": true,
+  "dueSoon": false,
+  "overdueDays": 4
+}
+```
