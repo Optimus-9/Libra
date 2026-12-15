@@ -11,6 +11,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import com.libra.config.ClockConfig;
+import com.libra.repository.UserRepository;
 import com.libra.security.SecurityConfig;
 import com.libra.service.DatabaseHealthProbe;
 import com.libra.service.DatabaseHealthProbe.DatabaseHealthResult;
@@ -21,7 +22,7 @@ import org.springframework.context.annotation.Import;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
 
-@WebMvcTest(controllers = {HealthController.class, CsrfController.class})
+@WebMvcTest(controllers = {HealthController.class, AuthController.class})
 @Import({SecurityConfig.class, ClockConfig.class})
 class HealthControllerTest {
 
@@ -30,6 +31,9 @@ class HealthControllerTest {
 
     @MockitoBean
     private DatabaseHealthProbe databaseHealthProbe;
+
+    @MockitoBean
+    private UserRepository userRepository;
 
     @Test
     void publicHealthReturnsUp() throws Exception {

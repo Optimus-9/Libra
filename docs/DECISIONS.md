@@ -21,7 +21,7 @@ This log records every environment adaptation, dependency pin, and clarification
 - **Decision**: Provide both endpoints:
   - `GET /api/health`: Public application liveness check returning `200 OK` `{ "status": "UP", "service": "libra-backend" }`.
   - `GET /api/health/db`: Public, credential-safe database readiness check that verifies `MONGODB_URI` is configured and runs a MongoDB `{ ping: 1 }` command, returning `200 OK` `{ "status": "UP", "database": "reachable" }` or `503 Service Unavailable` `{ "status": "DOWN", "database": "unreachable", "code": "DATABASE_UNAVAILABLE", "message": "..." }` without leaking URIs, cluster names, credentials, or stack traces.
-- **Startup Safety**: Configure `spring.mongodb.uri=${MONGODB_URI:mongodb://localhost:27017/libra_db}` ONLY as a syntax-valid fallback when `MONGODB_URI` is absent, while `DatabaseHealthService` checks whether `MONGODB_URI` is explicitly non-blank before pinging so an unconfigured environment reports `503` immediately instead of silently querying an unintended local MongoDB instance or failing Spring context startup before `/api/health` can respond. (In the system+, `DemoDataInitializer` and repositories will likewise require `MONGODB_URI` to be explicitly configured in non-test profiles.)
+- **Startup Safety**: Configure `spring.mongodb.uri=${MONGODB_URI:mongodb://unconfigured.invalid:27017/libra_db?serverSelectionTimeoutMS=2000&connectTimeoutMS=2000}` ONLY as a syntax-valid fallback when `MONGODB_URI` is absent, while `MongoDatabaseHealthProbe` (implementing `DatabaseHealthProbe`) inspects `spring.mongodb.uri` for blank values or the `unconfigured.invalid` sentinel before executing a ping. This returns `503` immediately in unconfigured local setups instead of silently querying an unintended local MongoDB instance or crashing Spring context startup before `/api/health` can respond. `MongoIndexInitializer` likewise skips index creation when `MONGODB_URI` is unconfigured and `libra.seed.enabled=false`, while `DemoDataInitializer` fails fast if `libra.seed.enabled=true` without a real `MONGODB_URI` and valid seed passwords.
 
 ## D-004: Atlas Database Naming (`libra_db`)
 
@@ -43,3 +43,21 @@ This log records every environment adaptation, dependency pin, and clarification
 - **Context**: Running JUnit/Mockito tests on JDK 26 triggers Mockito's dynamic self-attach deprecation warning (`self-attaching to enable the inline-mock-maker`), which can also stall inside restricted environments.
 - **Decision**: Configure `maven-surefire-plugin` in `backend/pom.xml` with `-javaagent:${settings.localRepository}/org/mockito/mockito-core/${mockito.version}/mockito-core-${mockito.version}.jar` (using the Spring Boot BOM-managed `${mockito.version}`).
 - **Rationale**: Eliminates self-attach warnings, ensures clean execution on JDK 21–26+, and keeps Maven offline/sandbox test runs fast and deterministic.
+
+## D-008: Domain Mapping, Date Serialization, and Cover Fallbacks
+
+- **Context**: specifies `ShelfLocation` composition inside `Book`, top-level `floor`/`rack`/`shelf` JSON fields in `BookResponse`, ISO `YYYY-MM-DD` `LocalDate` persistence in MongoDB, and optional HTTPS book cover URLs with local fallbacks.
+- **Decision**:
+  - Persist `ShelfLocation` as a nested value object inside `Book` in MongoDB while flattening `floor`, `rack`, and `shelf` onto `BookResponse` and `CreateBookRequest`/`UpdateBookRequest` DTOs.
+  - Register explicit `LocalDate` ↔ `String` (`ISO_LOCAL_DATE`) MongoDB converters in `MongoConfig` so all calendar dates persist deterministically without timezone shifts.
+  - Configure `DemoDataInitializer` with verified HTTPS Open Library ISBN cover URLs (`?default=false`) for recognizable classic/technical titles and `null` otherwise; React's `BookCover` component renders an original typographic category jacket whenever `coverUrl` is absent or fails to load.
+
+## D-009: Atlas Authentication & JDK 26 TLS Compatibility
+
+- **Context**: Live Atlas diagnostics against `<cluster-host>.mongodb.net` (`libra_db`, user `libra_app`) revealed two root causes for startup failures:
+  1. A local Windows startup script forced `&authMechanism=SCRAM-SHA-256`, which Atlas rejected with `error 8000 (AtlasError): bad auth : authentication failed`, whereas default SCRAM negotiation (`mongodb+srv://...` without `authMechanism=SCRAM-SHA-256`) authenticated cleanly with the same DPAPI-stored credential.
+  2. On Oracle JDK `26.0.2`, TLS 1.3's default post-quantum `X25519MLKEM768` key exchange intermittently triggered `SSLException: Received fatal alert: internal_error` from Atlas shard proxies (`shard-00-00` / `shard-00-02`).
+- **Decision**:
+  - Remove `&authMechanism=SCRAM-SHA-256` from `local startup script` and unset conflicting `SPRING_MONGODB_URI` / `SPRING_DATA_MONGODB_URI` environment variables before constructing `MONGODB_URI`.
+  - Default `jdk.tls.namedGroups` to `x25519,secp256r1,secp384r1` at JVM startup in `LibraApplication.main` (when not explicitly overridden) and pass `-Dspring-boot.run.jvmArguments=-Djdk.tls.namedGroups=x25519,secp256r1,secp384r1` in `start-backend.ps1`.
+- **Rationale**: Eliminates Atlas `error 8000` auth failures and intermittent JDK 26 TLS handshake alerts while preserving full TLS 1.3 transport security and standard driver authentication.
