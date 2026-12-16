@@ -1,0 +1,21 @@
+.git/
+.gitignore
+.env
+.env.*
+!.env.example
+.idea/
+.vscode/
+*.log
+*.tmp
+
+# Keep personal handover notes and local build caches out of Docker context
+LIBRA_MASTER_CONTEXT_FINAL.md
+LIBRA_TEAMMATE_HANDOVER_FINAL.md
+
+frontend/node_modules/
+frontend/dist/
+frontend/.vite/
+
+backend/target/
+backend/src/main/resources/static/
+backend/.mvn/wrapper/maven-wrapper.jar

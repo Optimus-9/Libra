@@ -17,10 +17,13 @@ import com.libra.model.User;
 import com.libra.repository.UserRepository;
 import java.time.Instant;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
 import org.springframework.boot.DefaultApplicationArguments;
+import org.springframework.context.annotation.AnnotationConfigApplicationContext;
+import org.springframework.core.env.MapPropertySource;
 import org.springframework.data.mongodb.core.MongoTemplate;
 import org.springframework.data.mongodb.core.query.Query;
 import org.springframework.data.mongodb.core.query.Update;
@@ -88,5 +91,22 @@ class DemoPasswordResetRunnerTest {
                 userRepo, mongoTemplate, encoder, VALID_URI,
                 "librarian@example.test", "student@example.test", "ValidLongPass#2026", "");
         assertThrows(ResourceNotFoundException.class, () -> missing.run(new DefaultApplicationArguments()));
+    }
+
+    @Test
+    void passwordResetRunnerBeanIsDisabledUnderProdProfile() {
+        try (AnnotationConfigApplicationContext ctx = new AnnotationConfigApplicationContext()) {
+            ctx.getEnvironment().setActiveProfiles("prod");
+            ctx.getEnvironment()
+                    .getPropertySources()
+                    .addFirst(new MapPropertySource("test", Map.of("libra.demo-password-reset", "true")));
+            ctx.registerBean(UserRepository.class, () -> mock(UserRepository.class));
+            ctx.registerBean(MongoTemplate.class, () -> mock(MongoTemplate.class));
+            ctx.registerBean(PasswordEncoder.class, () -> new BCryptPasswordEncoder());
+            ctx.register(DemoPasswordResetRunner.class);
+            ctx.refresh();
+
+            assertEquals(0, ctx.getBeansOfType(DemoPasswordResetRunner.class).size());
+        }
     }
 }

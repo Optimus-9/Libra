@@ -1,6 +1,6 @@
-# Libra — REST API Contract (the system)
+# Libra — REST API Contract
 
-All endpoints are served under `/api` on the same origin as the frontend (`http://localhost:8080` directly or via Vite proxy at `http://localhost:5173/api`).
+All endpoints are served under `/api` on the same origin as the frontend (`http://localhost:8080` directly in production single-JAR mode or via Vite proxy at `http://localhost:5173/api` during local dev).
 
 - **JSON naming**: `camelCase`
 - **Timestamps**: ISO-8601 UTC (`Instant`)
@@ -37,7 +37,7 @@ Returned for all `4xx` / `5xx` errors (no HTML redirects or stack traces).
 }
 ```
 
-Common error codes: `VALIDATION_ERROR` (400), `UNAUTHENTICATED` (401), `INVALID_CREDENTIALS` (401), `FORBIDDEN` (403), `CSRF_INVALID` (403), `NOT_FOUND` (404), `DUPLICATE_ISBN` (409), `DUPLICATE_EMAIL` (409), `DUPLICATE_STUDENT_CODE` (409), `STOCK_CONFLICT` (409), `BOOK_ARCHIVED` (409), `BOOK_UNAVAILABLE` (409), `MEMBER_INACTIVE` (409), `LOAN_LIMIT_REACHED` (409), `DUPLICATE_ACTIVE_LOAN` (409), `LOAN_ALREADY_RETURNED` (409), `LOAN_STILL_ACTIVE` (409), `NO_FINE_ASSESSED` (409), `FINE_ALREADY_SETTLED` (409), `TRANSACTION_CONFLICT` (409), `ROLE_CONFLICT` (409), `DATABASE_UNAVAILABLE` (503).
+Common error codes: `VALIDATION_ERROR` (400), `UNAUTHENTICATED` (401), `INVALID_CREDENTIALS` (401), `FORBIDDEN` (403), `CSRF_INVALID` (403), `NOT_FOUND` (404), `DUPLICATE_ISBN` (409), `DUPLICATE_EMAIL` (409), `DUPLICATE_STUDENT_CODE` (409), `STOCK_CONFLICT` (409), `BOOK_ARCHIVED` (409), `BOOK_UNAVAILABLE` (409), `MEMBER_INACTIVE` (409), `LOAN_LIMIT_REACHED` (409), `DUPLICATE_ACTIVE_LOAN` (409), `LOAN_ALREADY_RETURNED` (409), `LOAN_STILL_ACTIVE` (409), `NO_FINE_ASSESSED` (409), `FINE_ALREADY_SETTLED` (409), `RESERVATION_CONFLICT` (409), `RENEWAL_LIMIT_REACHED` (409), `LOAN_OVERDUE` (409), `TRANSACTION_CONFLICT` (409), `ROLE_CONFLICT` (409), `RATE_LIMITED` (429), `DATABASE_UNAVAILABLE` (503).
 
 ---
 
@@ -55,7 +55,7 @@ Common error codes: `VALIDATION_ERROR` (400), `UNAUTHENTICATED` (401), `INVALID_
 | Method | Path | Access | Contract |
 |---|---|---|---|
 | `GET` | `/api/auth/csrf` | Public | `200` `{ "headerName": "X-CSRF-TOKEN", "token": "..." }` with `Cache-Control: no-store` |
-| `POST` | `/api/auth/login` | Public + CSRF | `application/x-www-form-urlencoded` fields `email`, `password`; returns `204` or `401` (`INVALID_CREDENTIALS`) |
+| `POST` | `/api/auth/login` | Public + CSRF | `application/x-www-form-urlencoded` fields `email`, `password`; returns `204`, `401` (`INVALID_CREDENTIALS`), or `429` (`RATE_LIMITED` + `Retry-After`) after exceeding bounded failure window |
 | `GET` | `/api/auth/me` | Authenticated | `200` `UserSummary`, or `401` (`UNAUTHENTICATED`) |
 | `POST` | `/api/auth/logout` | Authenticated + CSRF | `204` invalidating session and clearing `JSESSIONID` |
 

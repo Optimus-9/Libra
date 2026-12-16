@@ -1,6 +1,9 @@
 package com.libra.security;
 
 import jakarta.servlet.http.HttpServletResponse;
+import java.time.Clock;
+import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.http.HttpMethod;
@@ -12,37 +15,63 @@ import org.springframework.security.config.annotation.web.configurers.AbstractHt
 import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.security.web.SecurityFilterChain;
+import org.springframework.security.web.authentication.UsernamePasswordAuthenticationFilter;
 
 /**
  * Spring Security configuration enforcing session cookies, BCrypt hashing,
- * session-backed CSRF tokens, and role-based endpoint authorization.
+ * session-backed CSRF tokens, bounded login rate limiting, and role-based endpoint authorization.
  */
 @Configuration
 @EnableWebSecurity
 public class SecurityConfig {
 
     @Bean
-    public SecurityFilterChain securityFilterChain(HttpSecurity http) throws Exception {
+    public LoginRateLimiter loginRateLimiter(
+            ObjectProvider<Clock> clockProvider,
+            @Value("${libra.security.login-rate-limit.window-seconds:300}") long windowSeconds,
+            @Value("${libra.security.login-rate-limit.max-attempts-per-account:5}")
+                    int maxAttemptsPerAccount,
+            @Value("${libra.security.login-rate-limit.max-attempts-per-ip:15}")
+                    int maxAttemptsPerIp,
+            @Value("${libra.security.login-rate-limit.max-tracked-entries:4096}")
+                    int maxTrackedEntries) {
+        Clock clock = clockProvider.getIfAvailable(Clock::systemDefaultZone);
+        return new LoginRateLimiter(
+                clock, windowSeconds, maxAttemptsPerAccount, maxAttemptsPerIp, maxTrackedEntries);
+    }
+
+    @Bean
+    public SecurityFilterChain securityFilterChain(
+            HttpSecurity http, LoginRateLimiter loginRateLimiter) throws Exception {
         JsonSecurityResponseWriter responseWriter = new JsonSecurityResponseWriter();
         RestAuthenticationEntryPoint authenticationEntryPoint =
                 new RestAuthenticationEntryPoint(responseWriter);
         RestAccessDeniedHandler accessDeniedHandler = new RestAccessDeniedHandler(responseWriter);
+        LoginRateLimitFilter rateLimitFilter =
+                new LoginRateLimitFilter(loginRateLimiter, responseWriter);
 
         http
                 .csrf(Customizer.withDefaults())
                 .httpBasic(AbstractHttpConfigurer::disable)
+                .addFilterBefore(rateLimitFilter, UsernamePasswordAuthenticationFilter.class)
                 .formLogin(form -> form
                         .loginProcessingUrl("/api/auth/login")
                         .usernameParameter("email")
                         .passwordParameter("password")
-                        .successHandler((request, response, authentication) ->
-                                response.setStatus(HttpServletResponse.SC_NO_CONTENT))
-                        .failureHandler((request, response, exception) ->
-                                responseWriter.writeError(
-                                        response,
-                                        HttpStatus.UNAUTHORIZED,
-                                        "INVALID_CREDENTIALS",
-                                        "Invalid email or password.")))
+                        .successHandler((request, response, authentication) -> {
+                            loginRateLimiter.recordSuccess(
+                                    request.getRemoteAddr(), request.getParameter("email"));
+                            response.setStatus(HttpServletResponse.SC_NO_CONTENT);
+                        })
+                        .failureHandler((request, response, exception) -> {
+                            loginRateLimiter.recordFailure(
+                                    request.getRemoteAddr(), request.getParameter("email"));
+                            responseWriter.writeError(
+                                    response,
+                                    HttpStatus.UNAUTHORIZED,
+                                    "INVALID_CREDENTIALS",
+                                    "Invalid email or password.");
+                        }))
                 .logout(logout -> logout
                         .logoutUrl("/api/auth/logout")
                         .invalidateHttpSession(true)

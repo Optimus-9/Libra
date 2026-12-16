@@ -11,6 +11,7 @@ import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.ApplicationArguments;
 import org.springframework.boot.ApplicationRunner;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
+import org.springframework.context.annotation.Profile;
 import org.springframework.core.annotation.Order;
 import org.springframework.data.mongodb.core.MongoTemplate;
 import org.springframework.data.mongodb.core.query.Criteria;
@@ -26,6 +27,7 @@ import org.springframework.util.StringUtils;
  */
 @Component
 @Order(3)
+@Profile("!prod")
 @ConditionalOnProperty(name = "libra.demo-password-reset", havingValue = "true")
 public class DemoPasswordResetRunner implements ApplicationRunner {
 

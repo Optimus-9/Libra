@@ -3,6 +3,7 @@ package com.libra.controller;
 import static org.hamcrest.Matchers.containsString;
 import static org.hamcrest.Matchers.not;
 import static org.mockito.Mockito.when;
+import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.user;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
@@ -11,10 +12,14 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import com.libra.config.ClockConfig;
+import com.libra.model.User;
 import com.libra.repository.UserRepository;
+import com.libra.security.LibraUserPrincipal;
 import com.libra.security.SecurityConfig;
 import com.libra.service.DatabaseHealthProbe;
 import com.libra.service.DatabaseHealthProbe.DatabaseHealthResult;
+import java.time.Instant;
+import java.util.List;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest;
@@ -91,5 +96,21 @@ class HealthControllerTest {
         mockMvc.perform(post("/api/protected-check"))
                 .andExpect(status().isForbidden())
                 .andExpect(jsonPath("$.code").value("CSRF_INVALID"));
+    }
+
+    @Test
+    void authenticatedMissingApiRouteReturnsJson404NotHtml() throws Exception {
+        User student = User.createStudent(
+                "stu-1",
+                "stu@example.test",
+                "Ananya",
+                "hash",
+                "CS",
+                "STU-01",
+                List.of(),
+                Instant.parse("2026-12-16T10:00:00Z"));
+        mockMvc.perform(get("/api/nonexistent-endpoint").with(user(new LibraUserPrincipal(student))))
+                .andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.code").value("NOT_FOUND"));
     }
 }

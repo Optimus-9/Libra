@@ -34,8 +34,7 @@ target/
 Thumbs.db
 
 # Generated static assets copied for production JAR builds
-backend/src/main/resources/static/assets/
-backend/src/main/resources/static/index.html
+backend/src/main/resources/static/
 
 # Logs and temporary files
 *.log

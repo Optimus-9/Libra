@@ -7,9 +7,11 @@ import static org.springframework.security.test.web.servlet.request.SecurityMock
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
+import com.libra.model.Role;
 import com.libra.model.User;
 import com.libra.repository.UserRepository;
 import com.libra.security.MongoUserDetailsService;
@@ -104,5 +106,64 @@ class AuthControllerTest {
                         .param("password", "WrongPassword123"))
                 .andExpect(status().isUnauthorized())
                 .andExpect(jsonPath("$.code").value("INVALID_CREDENTIALS"));
+    }
+
+    @Test
+    void rejectsInactiveUserWithGeneric401AndThrottlesBruteForceWith429() throws Exception {
+        String hash = passwordEncoder.encode("DisabledPass#2026");
+        User inactive = new User(
+                "user-inactive-001",
+                "inactive@example.test",
+                "Inactive Student",
+                hash,
+                Role.STUDENT,
+                false,
+                "CS",
+                "STU-099",
+                List.of(),
+                12,
+                Instant.parse("2026-12-15T10:00:00Z"));
+        when(userRepository.findByEmail("inactive@example.test")).thenReturn(Optional.of(inactive));
+
+        mockMvc.perform(post("/api/auth/login")
+                        .with(req -> {
+                            req.setRemoteAddr("198.51.100.77");
+                            return req;
+                        })
+                        .with(csrf())
+                        .contentType(MediaType.APPLICATION_FORM_URLENCODED)
+                        .param("email", "inactive@example.test")
+                        .param("password", "DisabledPass#2026"))
+                .andExpect(status().isUnauthorized())
+                .andExpect(jsonPath("$.code").value("INVALID_CREDENTIALS"))
+                .andExpect(jsonPath("$.message").value("Invalid email or password."));
+
+        when(userRepository.findByEmail("brute@example.test")).thenReturn(Optional.empty());
+
+        for (int attempt = 0; attempt < 5; attempt++) {
+            mockMvc.perform(post("/api/auth/login")
+                            .with(req -> {
+                                req.setRemoteAddr("198.51.100.88");
+                                return req;
+                            })
+                            .with(csrf())
+                            .contentType(MediaType.APPLICATION_FORM_URLENCODED)
+                            .param("email", "brute@example.test")
+                            .param("password", "WrongPassword#" + attempt))
+                    .andExpect(status().isUnauthorized());
+        }
+
+        mockMvc.perform(post("/api/auth/login")
+                        .with(req -> {
+                            req.setRemoteAddr("198.51.100.88");
+                            return req;
+                        })
+                        .with(csrf())
+                        .contentType(MediaType.APPLICATION_FORM_URLENCODED)
+                        .param("email", "  BRUTE@example.test ")
+                        .param("password", "WrongPassword#Final"))
+                .andExpect(status().isTooManyRequests())
+                .andExpect(header().exists("Retry-After"))
+                .andExpect(jsonPath("$.code").value("RATE_LIMITED"));
     }
 }

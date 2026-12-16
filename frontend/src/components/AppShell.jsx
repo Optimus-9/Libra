@@ -72,6 +72,17 @@ function AppShell({ children }) {
         { to: '/about', label: 'About Libra', icon: Info },
       ];
 
+  useEffect(() => {
+    if (!mobileOpen) return undefined;
+    function onKeyDown(e) {
+      if (e.key === 'Escape') {
+        setMobileOpen(false);
+      }
+    }
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [mobileOpen]);
+
   async function handleLogout() {
     setSigningOut(true);
     try {
@@ -201,6 +212,7 @@ function AppShell({ children }) {
               type="button"
               onClick={() => setMobileOpen(true)}
               aria-label="Open navigation menu"
+              aria-expanded={mobileOpen}
               className="rounded-md border border-[#E3E1D9] bg-white p-1.5 text-[#202622] hover:bg-[#F0EFE9] md:hidden"
             >
               <Menu className="h-4 w-4" />
