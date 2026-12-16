@@ -245,4 +245,15 @@ export async function settleLoanFine(loanId) {
   return response.data;
 }
 
+// Recommendations & Analytics (Phase 3)
+export async function fetchRecommendations(signal) {
+  const response = await apiClient.get('/recommendations', { signal });
+  return response.data;
+}
+
+export async function fetchAnalytics(signal) {
+  const response = await apiClient.get('/analytics', { signal });
+  return response.data;
+}
+
 export default apiClient;

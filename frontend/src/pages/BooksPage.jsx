@@ -50,11 +50,15 @@ export default function BooksPage() {
 
   useEffect(() => {
     const timer = window.setTimeout(() => {
-      setDebouncedQuery(queryInput);
-      setPage(0);
+      if (queryInput === debouncedQuery) {
+        setLoading(false);
+      } else {
+        setDebouncedQuery(queryInput);
+        setPage(0);
+      }
     }, 300);
     return () => window.clearTimeout(timer);
-  }, [queryInput]);
+  }, [queryInput, debouncedQuery]);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -121,6 +125,12 @@ export default function BooksPage() {
   }
 
   const hasFilters = Boolean(debouncedQuery || category || availableOnly);
+  const hasFuzzyMatches =
+    Boolean(debouncedQuery) &&
+    pageData.items.some((item) => item.matchType === 'FUZZY');
+  const hasDirectMatches =
+    Boolean(debouncedQuery) &&
+    pageData.items.some((item) => item.matchType === 'EXACT' || item.matchType === 'PARTIAL');
 
   return (
     <AppShell>
@@ -128,7 +138,7 @@ export default function BooksPage() {
         <PageHeader
           eyebrow="Library Catalogue"
           title="Browse &amp; Locate Books"
-          description="Search across titles, authors, ISBNs, and tags. Open any volume to inspect its shelf coordinates."
+          description="Search across titles, authors, ISBNs, and tags—including close spelling matches. Open any volume to inspect its shelf coordinates."
         />
 
         {/* Filter & Search Bar */}
@@ -142,8 +152,14 @@ export default function BooksPage() {
                 placeholder="Search title, author, ISBN, or tag..."
                 value={queryInput}
                 onChange={(e) => {
+                  const nextValue = e.target.value;
                   setLoading(true);
-                  setQueryInput(e.target.value);
+                  if (nextValue.trim() && !queryInput.trim() && sort === 'title') {
+                    setSort('relevance');
+                  } else if (!nextValue.trim() && queryInput.trim() && sort === 'relevance') {
+                    setSort('title');
+                  }
+                  setQueryInput(nextValue);
                 }}
                 className="pl-9 pr-8"
               />
@@ -152,9 +168,12 @@ export default function BooksPage() {
                   type="button"
                   aria-label="Clear search query"
                   onClick={() => {
-                    setLoading(true);
+                    const willRefetch =
+                      debouncedQuery !== '' || sort === 'relevance' || page !== 0;
+                    setLoading(willRefetch);
                     setQueryInput('');
                     setDebouncedQuery('');
+                    if (sort === 'relevance') setSort('title');
                     setPage(0);
                   }}
                   className="absolute right-2.5 top-1/2 -translate-y-1/2 rounded p-0.5 text-[#5A625D] hover:text-[#202622]"
@@ -241,10 +260,19 @@ export default function BooksPage() {
 
           {hasFilters && (
             <div className="mt-3 flex flex-wrap items-center justify-between gap-2 border-t border-[#E3E1D9] pt-3 text-xs text-[#5A625D]">
-              <span className="tabular-nums">
-                Showing {pageData.totalItems} matching title
-                {pageData.totalItems === 1 ? '' : 's'}
-              </span>
+              <div className="flex flex-wrap items-center gap-2">
+                <span className="tabular-nums">
+                  Showing {pageData.totalItems} matching title
+                  {pageData.totalItems === 1 ? '' : 's'}
+                </span>
+                {hasFuzzyMatches && (
+                  <span className="rounded-md border border-[#B68D57]/35 bg-[#F4EDE2] px-2 py-0.5 text-[11px] font-medium text-[#7A592B]">
+                    {hasDirectMatches
+                      ? 'Includes similar spelling matches'
+                      : 'Showing similar matches'}
+                  </span>
+                )}
+              </div>
               <Button variant="ghost" size="sm" onClick={handleClearFilters}>
                 Clear filters
               </Button>

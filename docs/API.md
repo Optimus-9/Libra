@@ -1,4 +1,4 @@
-# Libra — REST API Contract (the system & 2)
+# Libra — REST API Contract (the system)
 
 All endpoints are served under `/api` on the same origin as the frontend (`http://localhost:8080` directly or via Vite proxy at `http://localhost:5173/api`).
 
@@ -125,7 +125,7 @@ curl -b cookies.txt -s http://localhost:8080/api/auth/me
   "matchType": "EXACT"
 }
 ```
-(`matchType` is `null` when `q` is omitted or blank; `"EXACT"` or `"PARTIAL"` .)
+(`matchType` is `null` when `q` is omitted or blank; `"EXACT"`, `"PARTIAL"`, or `"FUZZY"` via Java typo-tolerant search.)
 
 ---
 
@@ -172,5 +172,77 @@ curl -b cookies.txt -s http://localhost:8080/api/auth/me
   "overdue": true,
   "dueSoon": false,
   "overdueDays": 4
+}
+```
+
+---
+
+## 6. Personalized Recommendations & Library Analytics
+
+| Method | Path | Access | Contract |
+|---|---|---|---|
+| `GET` | `/api/recommendations` | `STUDENT` | `200` `Recommendation[]` (up to 5 available, non-archived, unborrowed titles selected via `PersonalizedRecommendation` or `PopularBookRecommendation` cold-start fallback) |
+| `GET` | `/api/analytics` | `LIBRARIAN` | `200` `AnalyticsResponse` (server-computed inventory, loan/fine metrics, 7-day zero-filled `Asia/Kolkata` borrowing trend, category demand, and top 5 borrowed titles including archived historical titles) |
+
+### `Recommendation`
+```json
+{
+  "book": {
+    "id": "book-007",
+    "title": "Clean Code",
+    "author": "Robert C. Martin",
+    "isbn": "9780132350884",
+    "category": "Programming",
+    "tags": ["java", "clean-code"],
+    "description": "A Handbook of Agile Software Craftsmanship.",
+    "coverUrl": "https://covers.openlibrary.org/b/isbn/9780132350884-L.jpg?default=false",
+    "floor": "1",
+    "rack": "PR-02",
+    "shelf": "B",
+    "totalCopies": 4,
+    "availableCopies": 3,
+    "archived": false
+  },
+  "score": 8,
+  "reasons": [
+    "Matches your Programming history",
+    "Popular among students in the library",
+    "Shares the java topic you have borrowed before"
+  ]
+}
+```
+
+### `AnalyticsResponse`
+```json
+{
+  "activeTitles": 45,
+  "totalCopies": 180,
+  "availableCopies": 161,
+  "borrowedCopies": 19,
+  "activeLoans": 19,
+  "dueSoonLoans": 3,
+  "activeStudents": 12,
+  "overdueLoans": 4,
+  "returnedLoans": 42,
+  "assessedFinePaise": 14500,
+  "unsettledFinePaise": 6500,
+  "settledFinePaise": 8000,
+  "dailyBorrowing": [
+    { "date": "2026-12-10", "count": 0 },
+    { "date": "2026-12-11", "count": 2 }
+  ],
+  "categoryDemand": [
+    { "category": "Programming", "count": 24 }
+  ],
+  "topBooks": [
+    {
+      "bookId": "book-001",
+      "title": "Effective Java",
+      "author": "Joshua Bloch",
+      "category": "Programming",
+      "archived": false,
+      "count": 8
+    }
+  ]
 }
 ```

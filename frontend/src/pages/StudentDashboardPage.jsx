@@ -1,37 +1,43 @@
 import { useEffect, useState } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useNavigate } from 'react-router-dom';
 import {
   AlertTriangle,
   ArrowRight,
   BookCheck,
+  CheckCircle2,
   ClipboardList,
   Clock,
   Coins,
+  HelpCircle,
+  MapPin,
+  Sparkles,
 } from 'lucide-react';
 import {
   fetchBookCategories,
-  fetchBooks,
   fetchMyLoans,
+  fetchRecommendations,
   fetchStudentDashboard,
   normalizeApiError,
 } from '@/api/client';
 import { formatCurrencyPaise } from '@/lib/formatters';
 import { useAuth } from '@/hooks/useAuth';
 import { AppShell } from '@/components/AppShell';
-import { BookCard } from '@/components/BookCard';
-import { ErrorState } from '@/components/EmptyState';
+import { BookCover } from '@/components/BookCover';
+import { EmptyState, ErrorState } from '@/components/EmptyState';
 import { PageHeader } from '@/components/PageHeader';
 import { StatCard } from '@/components/StatCard';
-import { FineStatusBadge, LoanStatusBadge } from '@/components/StatusBadge';
+import { AvailabilityBadge, FineStatusBadge, LoanStatusBadge } from '@/components/StatusBadge';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Skeleton } from '@/components/ui/skeleton';
 
 export default function StudentDashboardPage() {
+  const navigate = useNavigate();
   const { user } = useAuth();
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
-  const [recentBooks, setRecentBooks] = useState([]);
+  const [recommendations, setRecommendations] = useState([]);
+  const [showWhyGuide, setShowWhyGuide] = useState(false);
   const [categories, setCategories] = useState([]);
   const [activeLoans, setActiveLoans] = useState([]);
   const [summary, setSummary] = useState({
@@ -48,15 +54,15 @@ export default function StudentDashboardPage() {
   useEffect(() => {
     const controller = new AbortController();
     Promise.all([
-      fetchBooks({ page: 0, size: 6, sort: 'newest', availableOnly: true }, controller.signal),
+      fetchRecommendations(controller.signal),
       fetchBookCategories(controller.signal),
       fetchStudentDashboard(controller.signal),
       fetchMyLoans({ status: 'ACTIVE' }, controller.signal),
     ])
-      .then(([booksPage, categoryList, dash, myActiveLoans]) => {
+      .then(([recList, categoryList, dash, myActiveLoans]) => {
         if (controller.signal.aborted) return;
         setError('');
-        setRecentBooks(booksPage.items || []);
+        setRecommendations(recList || []);
         setCategories(categoryList || []);
         if (dash) setSummary(dash);
         setActiveLoans(myActiveLoans || []);
@@ -86,7 +92,7 @@ export default function StudentDashboardPage() {
         <PageHeader
           eyebrow="Student Workspace"
           title={`Welcome, ${user?.name || 'Reader'}`}
-          description="Monitor your active loans, upcoming due dates, and explore books currently available across the stacks."
+          description="Monitor your active loans, upcoming due dates, and explore personalized book recommendations currently on the shelf."
           actions={
             <>
               <Link to="/app/my-loans">
@@ -224,19 +230,46 @@ export default function StudentDashboardPage() {
           </div>
         </div>
 
-        {/* Available Titles Showcase */}
+        {/* Personalized Recommendations */}
         <section>
-          <div className="mb-4 flex items-center justify-between">
+          <div className="mb-4 flex flex-wrap items-start justify-between gap-3">
             <div>
-              <h2 className="text-base font-semibold text-[#202622]">Ready to Locate &amp; Read</h2>
-              <p className="text-xs text-[#5A625D]">
-                Books currently available across the library floors.
+              <div className="flex items-center gap-2">
+                <Sparkles className="h-4 w-4 text-[#B68D57]" />
+                <h2 className="text-base font-semibold text-[#202622]">Recommended for you</h2>
+              </div>
+              <p className="mt-0.5 text-xs text-[#5A625D]">
+                Available unread books ranked from your borrowing history, preferred subjects, and
+                campus popularity.
               </p>
             </div>
-            <Link to="/app/books" className="text-xs font-medium text-[#263F35] hover:underline">
-              View all titles
-            </Link>
+            <div className="flex items-center gap-3">
+              <button
+                type="button"
+                onClick={() => setShowWhyGuide((prev) => !prev)}
+                aria-expanded={showWhyGuide}
+                className="inline-flex items-center gap-1.5 rounded-md border border-[#E3E1D9] bg-white px-2.5 py-1 text-xs font-medium text-[#202622] transition-colors hover:border-[#263F35]"
+              >
+                <HelpCircle className="h-3.5 w-3.5 text-[#B68D57]" />
+                Why recommended?
+              </button>
+              <Link to="/app/books" className="text-xs font-medium text-[#263F35] hover:underline">
+                View all titles
+              </Link>
+            </div>
           </div>
+
+          {showWhyGuide && (
+            <div className="mb-4 rounded-[10px] border border-[#B68D57]/35 bg-[#F4EDE2]/60 px-4 py-3 text-xs leading-relaxed text-[#202622]">
+              <p className="font-semibold">How Libra selects these titles</p>
+              <p className="mt-1 text-[#5A625D]">
+                Suggestions exclude archived, out-of-stock, and previously borrowed volumes. Each
+                candidate is scored transparently from your top borrowed and preferred subjects (+5),
+                most borrowed author (+3), matching subject tags (+2), and top campus demand (+1),
+                falling back to popular or newly added books when no prior history exists.
+              </p>
+            </div>
+          )}
 
           {error ? (
             <ErrorState message={error} onRetry={handleRetry} />
@@ -250,10 +283,69 @@ export default function StudentDashboardPage() {
                 </div>
               ))}
             </div>
+          ) : recommendations.length === 0 ? (
+            <EmptyState
+              title="No unread recommendations available"
+              description="All currently available volumes have already been borrowed or no copies are on shelf right now."
+              actionLabel="Browse full catalogue"
+              onAction={() => navigate('/app/books')}
+            />
           ) : (
             <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-              {recentBooks.map(({ book }) => (
-                <BookCard key={book.id} book={book} />
+              {recommendations.map(({ book, reasons }) => (
+                <Link
+                  key={book.id}
+                  to={`/app/books/${book.id}`}
+                  className="group flex flex-col overflow-hidden rounded-[10px] border border-[#E3E1D9] bg-white p-4 shadow-[0_1px_2px_rgba(32,38,34,0.04)] transition-colors hover:border-[#CFCBC0] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#263F35]"
+                >
+                  <div className="mx-auto w-full max-w-[164px]">
+                    <BookCover
+                      title={book.title}
+                      author={book.author}
+                      category={book.category}
+                      coverUrl={book.coverUrl}
+                    />
+                  </div>
+
+                  <div className="mt-4 flex flex-1 flex-col">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <span className="text-[11px] font-semibold uppercase tracking-[0.05em] text-[#B68D57]">
+                        {book.category}
+                      </span>
+                      <AvailabilityBadge
+                        availableCopies={book.availableCopies}
+                        totalCopies={book.totalCopies}
+                        archived={book.archived}
+                      />
+                    </div>
+
+                    <h3 className="font-editorial mt-1.5 line-clamp-2 text-[16px] font-semibold leading-snug text-[#202622] group-hover:text-[#263F35]">
+                      {book.title}
+                    </h3>
+                    <p className="mt-1 truncate text-xs text-[#5A625D]">{book.author}</p>
+
+                    <div className="mt-3 flex items-center gap-1.5 font-mono text-[11px] text-[#5A625D]">
+                      <MapPin className="h-3.5 w-3.5 shrink-0 text-[#B68D57]" />
+                      <span className="truncate">
+                        Floor {book.floor} · {book.rack} · {book.shelf}
+                      </span>
+                    </div>
+
+                    {reasons?.length > 0 && (
+                      <ul className="mt-3 space-y-1 border-t border-[#E3E1D9] pt-3">
+                        {reasons.map((reason) => (
+                          <li
+                            key={reason}
+                            className="flex items-start gap-1.5 text-[11px] leading-snug text-[#263F35]"
+                          >
+                            <CheckCircle2 className="mt-0.5 h-3 w-3 shrink-0 text-[#B68D57]" />
+                            <span>{reason}</span>
+                          </li>
+                        ))}
+                      </ul>
+                    )}
+                  </div>
+                </Link>
               ))}
             </div>
           )}

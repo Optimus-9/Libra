@@ -13,6 +13,8 @@ import com.libra.model.Book;
 import com.libra.model.Role;
 import com.libra.model.ShelfLocation;
 import com.libra.repository.BookRepository;
+import com.libra.search.SearchMatch;
+import com.libra.search.SearchService;
 import java.time.Clock;
 import java.time.Instant;
 import java.util.ArrayList;
@@ -38,16 +40,19 @@ public class BookService {
     private final BookRepository bookRepository;
     private final MongoTemplate mongoTemplate;
     private final CirculationCoordinator circulationCoordinator;
+    private final SearchService searchService;
     private final Clock clock;
 
     public BookService(
             BookRepository bookRepository,
             MongoTemplate mongoTemplate,
             CirculationCoordinator circulationCoordinator,
+            SearchService searchService,
             Clock clock) {
         this.bookRepository = bookRepository;
         this.mongoTemplate = mongoTemplate;
         this.circulationCoordinator = circulationCoordinator;
+        this.searchService = searchService;
         this.clock = clock;
     }
 
@@ -81,25 +86,23 @@ public class BookService {
             criteria.add(Criteria.where("availableCopies").gt(0));
         }
 
-        if (normalizedQuery != null) {
-            String quoted = Pattern.quote(normalizedQuery);
-            criteria.add(new Criteria().orOperator(
-                    Criteria.where("title").regex(quoted, "i"),
-                    Criteria.where("author").regex(quoted, "i"),
-                    Criteria.where("isbn").regex(quoted, "i"),
-                    Criteria.where("category").regex(quoted, "i"),
-                    Criteria.where("tags").regex(quoted, "i")));
-        }
-
         if (!criteria.isEmpty()) {
             query.addCriteria(new Criteria().andOperator(criteria.toArray(Criteria[]::new)));
         }
 
-        List<Book> matched = mongoTemplate.find(query, Book.class);
-        List<BookSearchResult> results = matched.stream()
-                .map(book -> toSearchResult(book, normalizedQuery))
-                .sorted(buildComparator(normalizedSort, normalizedQuery != null))
-                .toList();
+        List<Book> filtered = mongoTemplate.find(query, Book.class);
+        List<BookSearchResult> results;
+        if (normalizedQuery == null) {
+            results = filtered.stream()
+                    .sorted(buildBookComparator(normalizedSort))
+                    .map(book -> new BookSearchResult(BookResponse.from(book), null))
+                    .toList();
+        } else {
+            List<SearchMatch> matches = searchService.search(filtered, normalizedQuery);
+            results = sortSearchMatches(matches, normalizedSort).stream()
+                    .map(SearchMatch::toSearchResult)
+                    .toList();
+        }
 
         return PaginationSupport.slice(results, page, size);
     }
@@ -185,38 +188,37 @@ public class BookService {
         circulationCoordinator.archiveBook(id);
     }
 
-    private static BookSearchResult toSearchResult(Book book, String normalizedQuery) {
-        if (normalizedQuery == null) {
-            return new BookSearchResult(BookResponse.from(book), null);
+    private static Comparator<Book> buildBookComparator(String sort) {
+        Comparator<Book> byTitle = Comparator
+                .comparing((Book book) -> book.getTitle().trim().toLowerCase(Locale.ROOT))
+                .thenComparing(Book::getId);
+
+        if ("newest".equals(sort)) {
+            return Comparator
+                    .comparing(Book::getCreatedAt, Comparator.nullsLast(Comparator.reverseOrder()))
+                    .thenComparing(Comparator.comparing(Book::getId).reversed())
+                    .thenComparing(byTitle);
         }
-        String lowerQuery = normalizedQuery.toLowerCase(Locale.ROOT);
-        String lowerTitle = book.getTitle().toLowerCase(Locale.ROOT);
-        String compactQuery = lowerQuery.replaceAll("[\\s-]+", "");
-        boolean exactMatch = lowerTitle.equals(lowerQuery)
-                || (book.getIsbn() != null
-                        && book.getIsbn().toLowerCase(Locale.ROOT).equals(compactQuery));
-        return new BookSearchResult(BookResponse.from(book), exactMatch ? "EXACT" : "PARTIAL");
+        return byTitle;
     }
 
-    private static Comparator<BookSearchResult> buildComparator(String sort, boolean hasQuery) {
-        Comparator<BookSearchResult> byTitle = Comparator
-                .comparing((BookSearchResult r) -> r.book().title().toLowerCase(Locale.ROOT))
-                .thenComparing(r -> r.book().id());
+    private static List<SearchMatch> sortSearchMatches(List<SearchMatch> matches, String sort) {
+        Comparator<SearchMatch> byTitle = Comparator
+                .comparing((SearchMatch m) -> m.book().getTitle().trim().toLowerCase(Locale.ROOT))
+                .thenComparing(m -> m.book().getId());
 
         return switch (sort) {
-            case "newest" -> Comparator
-                    .comparing((BookSearchResult r) -> r.book().id())
-                    .reversed()
-                    .thenComparing(byTitle);
-            case "relevance" -> {
-                if (!hasQuery) {
-                    yield byTitle;
-                }
-                yield Comparator
-                        .comparingInt((BookSearchResult r) -> "EXACT".equals(r.matchType()) ? 0 : 1)
-                        .thenComparing(byTitle);
-            }
-            default -> byTitle;
+            case "relevance" -> matches; // already sorted by SearchService.RELEVANCE_COMPARATOR
+            case "newest" -> matches.stream()
+                    .sorted(Comparator
+                            .comparing(
+                                    (SearchMatch m) -> m.book().getCreatedAt(),
+                                    Comparator.nullsLast(Comparator.reverseOrder()))
+                            .thenComparing(
+                                    Comparator.comparing((SearchMatch m) -> m.book().getId()).reversed())
+                            .thenComparing(byTitle))
+                    .toList();
+            default -> matches.stream().sorted(byTitle).toList();
         };
     }
 

@@ -23,6 +23,7 @@ import com.libra.model.ShelfLocation;
 import com.libra.repository.BookRepository;
 import com.libra.repository.LoanRepository;
 import com.libra.repository.UserRepository;
+import com.libra.search.SearchService;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.ZoneOffset;
@@ -59,11 +60,12 @@ class BookServiceTest {
                 new LoanMapper(fineCalculator),
                 fixedClock);
         CirculationCoordinator coordinator = new CirculationCoordinator(txService);
-        bookService = new BookService(bookRepository, mongoTemplate, coordinator, fixedClock);
+        bookService = new BookService(
+                bookRepository, mongoTemplate, coordinator, new SearchService(), fixedClock);
     }
 
     @Test
-    void listBooksReturnsNullMatchTypeWithoutQueryAndRanksExactBeforePartialWithQuery() {
+    void listBooksReturnsNullMatchTypeWithoutQueryAndRanksExactPartialAndFuzzyWithQuery() {
         Book exact = Book.create(
                 "book-001",
                 "Java Concurrency",
@@ -78,29 +80,48 @@ class BookServiceTest {
                 NOW);
         Book partial = Book.create(
                 "book-002",
-                "Java Networking",
+                "Java Concurrency Guide",
                 "Elliotte Harold",
                 null,
                 "Programming",
                 List.of("java"),
-                "Socket and HTTP programming in Java.",
+                "Practical concurrency patterns in Java.",
                 null,
                 new ShelfLocation("1", "CS-01", "B"),
                 2,
                 NOW);
+        Book fuzzy = Book.create(
+                "book-003",
+                "Python Programming",
+                "A. N. Kulkarni",
+                null,
+                "Programming",
+                List.of("python", "scripting"),
+                "Structured guide to Python.",
+                null,
+                new ShelfLocation("1", "PR-02", "B"),
+                4,
+                NOW);
 
-        when(mongoTemplate.find(any(Query.class), eq(Book.class))).thenReturn(List.of(partial, exact));
+        when(mongoTemplate.find(any(Query.class), eq(Book.class))).thenReturn(List.of(partial, fuzzy, exact));
 
         PageResponse<BookSearchResult> noQuery = bookService.listBooks(
                 null, null, false, false, 0, 20, "title", Role.STUDENT);
-        assertEquals(2, noQuery.totalItems());
+        assertEquals(3, noQuery.totalItems());
         assertNull(noQuery.items().get(0).matchType());
         assertEquals("Java Concurrency", noQuery.items().get(0).book().title());
 
         PageResponse<BookSearchResult> withQuery = bookService.listBooks(
                 "Java Concurrency", null, false, false, 0, 20, "relevance", Role.STUDENT);
+        assertEquals(2, withQuery.totalItems());
         assertEquals("EXACT", withQuery.items().get(0).matchType());
         assertEquals("PARTIAL", withQuery.items().get(1).matchType());
+
+        PageResponse<BookSearchResult> typoQuery = bookService.listBooks(
+                "Pythn Programing", "Programming", true, false, 0, 1, "relevance", Role.STUDENT);
+        assertEquals(1, typoQuery.totalItems());
+        assertEquals("Python Programming", typoQuery.items().get(0).book().title());
+        assertEquals("FUZZY", typoQuery.items().get(0).matchType());
     }
 
     @Test
@@ -183,5 +204,57 @@ class BookServiceTest {
         assertThrows(
                 ValidationException.class,
                 () -> bookService.listBooks(null, null, false, false, 0, 51, "title", Role.STUDENT));
+        assertThrows(
+                ValidationException.class,
+                () -> bookService.listBooks("a".repeat(101), null, false, false, 0, 20, "relevance", Role.STUDENT));
+    }
+
+    @Test
+    void searchAppliesPaginationAndNewestSortAfterMatching() {
+        Book older = Book.create(
+                "book-1",
+                "Java Alpha",
+                "Author A",
+                null,
+                "Programming",
+                List.of("java"),
+                "First Java guide.",
+                null,
+                new ShelfLocation("1", "R-1", "A"),
+                2,
+                NOW.minusSeconds(3600));
+        Book middle = Book.create(
+                "book-2",
+                "Java Beta",
+                "Author B",
+                null,
+                "Programming",
+                List.of("java"),
+                "Second Java guide.",
+                null,
+                new ShelfLocation("1", "R-1", "B"),
+                2,
+                NOW.minusSeconds(1800));
+        Book newest = Book.create(
+                "book-3",
+                "Java Gamma",
+                "Author C",
+                null,
+                "Programming",
+                List.of("java"),
+                "Third Java guide.",
+                null,
+                new ShelfLocation("1", "R-1", "C"),
+                2,
+                NOW);
+        when(mongoTemplate.find(any(Query.class), eq(Book.class))).thenReturn(List.of(older, middle, newest));
+
+        PageResponse<BookSearchResult> pageTwo = bookService.listBooks(
+                "Jvaa", "Programming", true, false, 1, 1, "newest", Role.STUDENT);
+        assertEquals(3, pageTwo.totalItems());
+        assertEquals(3, pageTwo.totalPages());
+        assertEquals(1, pageTwo.items().size());
+        assertEquals("book-2", pageTwo.items().get(0).book().id());
+        assertEquals("FUZZY", pageTwo.items().get(0).matchType());
     }
 }

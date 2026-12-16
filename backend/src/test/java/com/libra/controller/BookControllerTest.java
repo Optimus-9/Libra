@@ -78,6 +78,15 @@ class BookControllerTest {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.items[0].book.title").value("Systems Design"));
 
+        when(bookService.listBooks("Systms", null, false, false, 0, 20, "relevance", Role.STUDENT))
+                .thenReturn(new PageResponse<>(List.of(new BookSearchResult(sample, "FUZZY")), 0, 20, 1, 1));
+        mockMvc.perform(get("/api/books")
+                        .param("q", "Systms")
+                        .param("sort", "relevance")
+                        .with(user(principal(Role.STUDENT))))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.items[0].matchType").value("FUZZY"));
+
         mockMvc.perform(get("/api/books/book-001").with(user(principal(Role.STUDENT))))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.floor").value("1"))

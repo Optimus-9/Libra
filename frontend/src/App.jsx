@@ -3,6 +3,7 @@ import { AuthProvider } from '@/context/AuthContext';
 import { ToastProvider } from '@/context/ToastContext';
 import { ProtectedRoute } from '@/components/ProtectedRoute';
 import AboutPage from '@/pages/AboutPage';
+import AdminAnalyticsPage from '@/pages/AdminAnalyticsPage';
 import AdminBooksPage from '@/pages/AdminBooksPage';
 import AdminLoansPage from '@/pages/AdminLoansPage';
 import AdminStudentsPage from '@/pages/AdminStudentsPage';
@@ -63,6 +64,14 @@ export default function App() {
               element={
                 <ProtectedRoute allowedRoles={['LIBRARIAN']}>
                   <LibrarianDashboardPage />
+                </ProtectedRoute>
+              }
+            />
+            <Route
+              path="/admin/analytics"
+              element={
+                <ProtectedRoute allowedRoles={['LIBRARIAN']}>
+                  <AdminAnalyticsPage />
                 </ProtectedRoute>
               }
             />
