@@ -8,11 +8,13 @@ import com.libra.exception.ValidationException;
 import com.libra.model.Book;
 import com.libra.model.Loan;
 import com.libra.model.LoanStatus;
+import com.libra.model.ReservationStatus;
 import com.libra.model.Role;
 import com.libra.model.Student;
 import com.libra.model.User;
 import com.libra.repository.BookRepository;
 import com.libra.repository.LoanRepository;
+import com.libra.repository.ReservationRepository;
 import com.libra.repository.UserRepository;
 import java.time.LocalDate;
 import java.util.Comparator;
@@ -38,6 +40,8 @@ public class LoanQueryService {
     private final LoanRepository loanRepository;
     private final BookRepository bookRepository;
     private final UserRepository userRepository;
+    private final ReservationRepository reservationRepository;
+    private final CirculationCoordinator circulationCoordinator;
     private final FineCalculator fineCalculator;
     private final LoanMapper loanMapper;
 
@@ -45,11 +49,15 @@ public class LoanQueryService {
             LoanRepository loanRepository,
             BookRepository bookRepository,
             UserRepository userRepository,
+            ReservationRepository reservationRepository,
+            CirculationCoordinator circulationCoordinator,
             FineCalculator fineCalculator,
             LoanMapper loanMapper) {
         this.loanRepository = loanRepository;
         this.bookRepository = bookRepository;
         this.userRepository = userRepository;
+        this.reservationRepository = reservationRepository;
+        this.circulationCoordinator = circulationCoordinator;
         this.fineCalculator = fineCalculator;
         this.loanMapper = loanMapper;
     }
@@ -151,6 +159,7 @@ public class LoanQueryService {
     }
 
     public CirculationSummaryResponse getCirculationSummary() {
+        circulationCoordinator.reconcileExpiredReservationsIfAny();
         List<Loan> allLoans = loanRepository.findAll();
         List<Book> allBooks = bookRepository.findAll();
         List<User> allUsers = userRepository.findAll();
@@ -197,6 +206,14 @@ public class LoanQueryService {
             }
         }
 
+        Map<String, Book> booksById = allBooks.stream()
+                .collect(Collectors.toMap(Book::getId, Function.identity(), (a, b) -> a));
+        long heldCopies = reservationRepository.findByStatus(ReservationStatus.READY).stream()
+                .filter(res -> {
+                    Book b = booksById.get(res.getBookId());
+                    return b != null && !b.isArchived();
+                })
+                .count();
         long activeStudents = allUsers.stream()
                 .filter(u -> u.getRole() == Role.STUDENT && u.isActive())
                 .count();
@@ -212,7 +229,7 @@ public class LoanQueryService {
                 activeTitles,
                 totalCopies,
                 availableCopies,
-                Math.max(0, totalCopies - availableCopies),
+                Math.max(0, totalCopies - availableCopies - heldCopies),
                 activeStudents);
     }
 

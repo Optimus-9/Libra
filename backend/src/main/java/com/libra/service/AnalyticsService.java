@@ -39,6 +39,7 @@ public class AnalyticsService {
     private final LoanRepository loanRepository;
     private final UserRepository userRepository;
     private final ReservationRepository reservationRepository;
+    private final CirculationCoordinator circulationCoordinator;
     private final FineCalculator fineCalculator;
 
     public AnalyticsService(
@@ -46,15 +47,18 @@ public class AnalyticsService {
             LoanRepository loanRepository,
             UserRepository userRepository,
             ReservationRepository reservationRepository,
+            CirculationCoordinator circulationCoordinator,
             FineCalculator fineCalculator) {
         this.bookRepository = bookRepository;
         this.loanRepository = loanRepository;
         this.userRepository = userRepository;
         this.reservationRepository = reservationRepository;
+        this.circulationCoordinator = circulationCoordinator;
         this.fineCalculator = fineCalculator;
     }
 
     public AnalyticsResponse getAnalytics() {
+        circulationCoordinator.reconcileExpiredReservationsIfAny();
         List<Book> allBooks = bookRepository.findAll();
         List<Loan> allLoans = loanRepository.findAll();
         List<User> allUsers = userRepository.findAll();

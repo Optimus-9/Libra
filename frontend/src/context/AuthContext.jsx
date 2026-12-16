@@ -8,12 +8,28 @@ import {
   setUnauthorizedHandler,
 } from '@/api/client';
 
+function clearSessionAlertDismissals() {
+  try {
+    const toDelete = [];
+    for (let i = 0; i < window.sessionStorage.length; i += 1) {
+      const key = window.sessionStorage.key(i);
+      if (key && key.startsWith('libra_dismissed_alerts_')) {
+        toDelete.push(key);
+      }
+    }
+    toDelete.forEach((key) => window.sessionStorage.removeItem(key));
+  } catch {
+    // Ignore storage access errors cleanly.
+  }
+}
+
 export function AuthProvider({ children }) {
   const [user, setUser] = useState(null);
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
     setUnauthorizedHandler(() => {
+      clearSessionAlertDismissals();
       setUser(null);
     });
     return () => setUnauthorizedHandler(null);
@@ -54,6 +70,7 @@ export function AuthProvider({ children }) {
     try {
       await logoutSession();
     } finally {
+      clearSessionAlertDismissals();
       setUser(null);
     }
   }, []);

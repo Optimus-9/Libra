@@ -4,6 +4,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import com.libra.dto.AnalyticsResponse;
@@ -11,6 +12,8 @@ import com.libra.dto.DailyBorrowingPoint;
 import com.libra.model.Book;
 import com.libra.model.Loan;
 import com.libra.model.LoanStatus;
+import com.libra.model.Reservation;
+import com.libra.model.ReservationStatus;
 import com.libra.model.Role;
 import com.libra.model.ShelfLocation;
 import com.libra.model.User;
@@ -36,6 +39,7 @@ class AnalyticsServiceTest {
     private LoanRepository loanRepository;
     private UserRepository userRepository;
     private ReservationRepository reservationRepository;
+    private CirculationCoordinator circulationCoordinator;
     private AnalyticsService analyticsService;
 
     @BeforeEach
@@ -44,9 +48,15 @@ class AnalyticsServiceTest {
         loanRepository = mock(LoanRepository.class);
         userRepository = mock(UserRepository.class);
         reservationRepository = mock(ReservationRepository.class);
+        circulationCoordinator = mock(CirculationCoordinator.class);
         FineCalculator fineCalculator = new FineCalculator(Clock.fixed(NOW, KOLKATA));
         analyticsService = new AnalyticsService(
-                bookRepository, loanRepository, userRepository, reservationRepository, fineCalculator);
+                bookRepository,
+                loanRepository,
+                userRepository,
+                reservationRepository,
+                circulationCoordinator,
+                fineCalculator);
     }
 
     @Test
@@ -177,11 +187,44 @@ class AnalyticsServiceTest {
         when(userRepository.findAll()).thenReturn(List.of());
 
         AnalyticsResponse res = analyticsService.getAnalytics();
+        verify(circulationCoordinator).reconcileExpiredReservationsIfAny();
         assertEquals(1L, res.activeLoans());
         assertTrue(res.categoryDemand().isEmpty());
         assertEquals(1, res.topBooks().size());
         assertEquals("Unknown Title", res.topBooks().get(0).title());
         assertEquals(1L, res.topBooks().get(0).count());
+    }
+
+    @Test
+    void countsReadyReservationHoldsSeparatelyFromBorrowedCopies() {
+        Book active = book("b-1", "Clean Architecture", "Architecture", 3, 1, false);
+        Book archived = book("b-arch", "Old Book", "History", 2, 0, true);
+        Reservation activeReady = new Reservation(
+                "res-1", "stu-1", "b-1", ReservationStatus.READY, NOW, NOW.plusSeconds(3600), NOW);
+        Reservation archivedReady = new Reservation(
+                "res-2", "stu-2", "b-arch", ReservationStatus.READY, NOW, NOW.plusSeconds(3600), NOW);
+        Loan activeLoan = Loan.issue(
+                "l-1",
+                "stu-2",
+                "b-1",
+                LocalDate.of(2026, 12, 16),
+                LocalDate.of(2026, 12, 30),
+                "lib-1",
+                NOW);
+
+        when(bookRepository.findAll()).thenReturn(List.of(active, archived));
+        when(loanRepository.findAll()).thenReturn(List.of(activeLoan));
+        when(userRepository.findAll()).thenReturn(List.of());
+        when(reservationRepository.findByStatus(ReservationStatus.READY))
+                .thenReturn(List.of(activeReady, archivedReady));
+
+        AnalyticsResponse res = analyticsService.getAnalytics();
+
+        verify(circulationCoordinator).reconcileExpiredReservationsIfAny();
+        assertEquals(3L, res.totalCopies());
+        assertEquals(1L, res.availableCopies());
+        assertEquals(1L, res.heldCopies());
+        assertEquals(1L, res.borrowedCopies());
     }
 
     private static Book book(
