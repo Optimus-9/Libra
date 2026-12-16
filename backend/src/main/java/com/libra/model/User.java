@@ -18,6 +18,8 @@ import org.springframework.data.mongodb.core.mapping.Document;
 public class User {
 
     public static final int DEFAULT_READING_GOAL = 12;
+    public static final int MIN_READING_GOAL = 1;
+    public static final int MAX_READING_GOAL = 100;
 
     @Id
     private String id;
@@ -125,6 +127,27 @@ public class User {
         this.name = requireText(name, "Name");
         this.department = normalizeOptionalText(department);
         this.preferredCategories = normalizeCategories(preferredCategories);
+    }
+
+    public void updateSelfPreferences(List<String> preferredCategories, Integer readingGoal) {
+        if (this.role != Role.STUDENT) {
+            throw new ConflictException(
+                    "ROLE_CONFLICT", "Only student accounts have personal reading preferences.");
+        }
+        if (preferredCategories != null) {
+            this.preferredCategories = normalizeCategories(preferredCategories);
+        }
+        if (readingGoal != null) {
+            if (readingGoal < MIN_READING_GOAL || readingGoal > MAX_READING_GOAL) {
+                throw new ValidationException(
+                        "Annual reading goal must be between "
+                                + MIN_READING_GOAL
+                                + " and "
+                                + MAX_READING_GOAL
+                                + ".");
+            }
+            this.readingGoal = readingGoal;
+        }
     }
 
     public static String normalizeEmail(String rawEmail) {

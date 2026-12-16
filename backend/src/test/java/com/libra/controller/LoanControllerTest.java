@@ -146,5 +146,42 @@ class LoanControllerTest {
         mockMvc.perform(get("/api/loans/summary").with(user(principal(Role.LIBRARIAN))))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.activeLoans").value(1));
+
+        // Renewal requires LIBRARIAN + CSRF
+        mockMvc.perform(post("/api/loans/loan-1/renew")
+                        .with(user(principal(Role.STUDENT)))
+                        .with(csrf()))
+                .andExpect(status().isForbidden());
+
+        mockMvc.perform(post("/api/loans/loan-1/renew")
+                        .with(user(principal(Role.LIBRARIAN))))
+                .andExpect(status().isForbidden());
+
+        LoanResponse renewed = new LoanResponse(
+                "loan-1",
+                "stu-1",
+                "Ananya",
+                "STU-01",
+                "book-1",
+                "Effective Java",
+                "Joshua Bloch",
+                LocalDate.of(2026, 12, 10),
+                LocalDate.of(2026, 12, 31),
+                null,
+                LoanStatus.ACTIVE,
+                1,
+                0L,
+                false,
+                null,
+                false,
+                false,
+                0L);
+        when(circulationCoordinator.renewLoan("lib-1", "loan-1")).thenReturn(renewed);
+        mockMvc.perform(post("/api/loans/loan-1/renew")
+                        .with(user(principal(Role.LIBRARIAN)))
+                        .with(csrf()))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.renewalCount").value(1))
+                .andExpect(jsonPath("$.dueDate").value("2026-12-31"));
     }
 }

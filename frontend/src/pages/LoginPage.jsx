@@ -4,6 +4,7 @@ import { AlertTriangle, BookOpen, Eye, EyeOff, Lock } from 'lucide-react';
 import { normalizeApiError } from '@/api/client';
 import { useAuth } from '@/hooks/useAuth';
 import { useToast } from '@/hooks/useToast';
+import { ThemeToggle } from '@/components/ThemeToggle';
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
@@ -76,9 +77,12 @@ export default function LoginPage() {
             Libra
           </span>
         </Link>
-        <Link to="/about" className="text-xs font-medium text-[#5A625D] hover:text-[#202622]">
-          About Libra
-        </Link>
+        <div className="flex items-center gap-3">
+          <Link to="/about" className="text-xs font-medium text-[#5A625D] hover:text-[#202622]">
+            About Libra
+          </Link>
+          <ThemeToggle />
+        </div>
       </div>
 
       <div className="mx-auto my-8 w-full max-w-md">

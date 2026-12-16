@@ -22,6 +22,7 @@ import com.libra.model.Role;
 import com.libra.model.ShelfLocation;
 import com.libra.repository.BookRepository;
 import com.libra.repository.LoanRepository;
+import com.libra.repository.ReservationRepository;
 import com.libra.repository.UserRepository;
 import com.libra.search.SearchService;
 import java.time.Clock;
@@ -51,15 +52,29 @@ class BookServiceTest {
         UserRepository userRepository = mock(UserRepository.class);
         Clock fixedClock = Clock.fixed(NOW, ZoneOffset.UTC);
         FineCalculator fineCalculator = new FineCalculator(fixedClock);
+        ReservationRepository reservationRepository = mock(ReservationRepository.class);
+        ReservationAllocationSupport allocationSupport = new ReservationAllocationSupport(
+                bookRepository, userRepository, loanRepository, reservationRepository, mongoTemplate, fixedClock);
         LoanTransactionService txService = new LoanTransactionService(
                 bookRepository,
                 userRepository,
                 loanRepository,
+                reservationRepository,
+                allocationSupport,
                 mongoTemplate,
                 fineCalculator,
                 new LoanMapper(fineCalculator),
                 fixedClock);
-        CirculationCoordinator coordinator = new CirculationCoordinator(txService);
+        ReservationTransactionService resTxService = new ReservationTransactionService(
+                reservationRepository,
+                bookRepository,
+                userRepository,
+                loanRepository,
+                allocationSupport,
+                new ReservationMapper(reservationRepository),
+                fixedClock);
+        CirculationCoordinator coordinator = new CirculationCoordinator(
+                txService, resTxService, allocationSupport);
         bookService = new BookService(
                 bookRepository, mongoTemplate, coordinator, new SearchService(), fixedClock);
     }

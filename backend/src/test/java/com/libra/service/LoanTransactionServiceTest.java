@@ -17,10 +17,13 @@ import com.libra.exception.ConflictException;
 import com.libra.model.Book;
 import com.libra.model.Loan;
 import com.libra.model.LoanStatus;
+import com.libra.model.Reservation;
+import com.libra.model.ReservationStatus;
 import com.libra.model.ShelfLocation;
 import com.libra.model.User;
 import com.libra.repository.BookRepository;
 import com.libra.repository.LoanRepository;
+import com.libra.repository.ReservationRepository;
 import com.libra.repository.UserRepository;
 import com.mongodb.client.result.UpdateResult;
 import java.time.Clock;
@@ -44,6 +47,7 @@ class LoanTransactionServiceTest {
     private BookRepository bookRepository;
     private UserRepository userRepository;
     private LoanRepository loanRepository;
+    private ReservationRepository reservationRepository;
     private MongoTemplate mongoTemplate;
     private LoanTransactionService service;
     private CirculationCoordinator coordinator;
@@ -57,18 +61,31 @@ class LoanTransactionServiceTest {
         bookRepository = mock(BookRepository.class);
         userRepository = mock(UserRepository.class);
         loanRepository = mock(LoanRepository.class);
+        reservationRepository = mock(ReservationRepository.class);
         mongoTemplate = mock(MongoTemplate.class);
         Clock clock = Clock.fixed(NOW, KOLKATA);
         FineCalculator fineCalculator = new FineCalculator(clock);
+        ReservationAllocationSupport allocationSupport = new ReservationAllocationSupport(
+                bookRepository, userRepository, loanRepository, reservationRepository, mongoTemplate, clock);
         service = new LoanTransactionService(
                 bookRepository,
                 userRepository,
                 loanRepository,
+                reservationRepository,
+                allocationSupport,
                 mongoTemplate,
                 fineCalculator,
                 new LoanMapper(fineCalculator),
                 clock);
-        coordinator = new CirculationCoordinator(service);
+        ReservationTransactionService resTxService = new ReservationTransactionService(
+                reservationRepository,
+                bookRepository,
+                userRepository,
+                loanRepository,
+                allocationSupport,
+                new ReservationMapper(reservationRepository),
+                clock);
+        coordinator = new CirculationCoordinator(service, resTxService, allocationSupport);
 
         librarian = User.createLibrarian(
                 "lib-1", "lib@example.test", "Meera", "hash", "Central", NOW);
@@ -266,5 +283,87 @@ class LoanTransactionServiceTest {
                 () -> coordinator.issueBook("lib-1", new IssueLoanRequest("stu-1", "book-1")));
         assertEquals("TRANSACTION_CONFLICT", txErr.getCode());
         verify(loanRepository, never()).save(any());
+    }
+
+    @Test
+    void renewsEligibleLoanOnceBySevenDaysWithoutChangingInventoryAndBlocksIneligibleCases() {
+        Loan eligible = Loan.issue(
+                "loan-ren",
+                "stu-1",
+                "book-1",
+                LocalDate.of(2026, 12, 10),
+                LocalDate.of(2026, 12, 24),
+                "lib-1",
+                NOW.minusSeconds(86400L * 6));
+        when(loanRepository.findById("loan-ren")).thenReturn(Optional.of(eligible));
+        when(reservationRepository.findByBookIdAndStatusInOrderByCreatedAtAscIdAsc(
+                eq("book-1"), any())).thenReturn(List.of());
+        when(mongoTemplate.updateFirst(any(Query.class), any(Update.class), eq(Loan.class)))
+                .thenReturn(UpdateResult.acknowledged(1L, 1L, null));
+        when(loanRepository.countByBookIdAndStatus("book-1", LoanStatus.ACTIVE)).thenReturn(1L);
+        Book oneCheckedOut = new Book(
+                "book-1",
+                "Effective Java",
+                "Joshua Bloch",
+                "9780134685991",
+                "Programming",
+                List.of("java"),
+                "Essential Java patterns.",
+                null,
+                new ShelfLocation("1", "PR-01", "A"),
+                3,
+                2,
+                false,
+                NOW,
+                NOW);
+        when(bookRepository.findById("book-1")).thenReturn(Optional.of(oneCheckedOut));
+
+        LoanResponse renewed = coordinator.renewLoan("lib-1", "loan-ren");
+        assertEquals(LocalDate.of(2026, 12, 31), renewed.dueDate());
+        assertEquals(1, renewed.renewalCount());
+        verify(mongoTemplate, never()).updateFirst(any(Query.class), any(Update.class), eq(Book.class));
+
+        // Second renewal blocked (max 1 renewal)
+        ConflictException secondErr = assertThrows(
+                ConflictException.class, () -> coordinator.renewLoan("lib-1", "loan-ren"));
+        assertEquals("RENEWAL_LIMIT_REACHED", secondErr.getCode());
+
+        // Overdue loan cannot be renewed (today = 2026-12-16)
+        Loan overdue = Loan.issue(
+                "loan-late",
+                "stu-1",
+                "book-1",
+                LocalDate.of(2026, 12, 1),
+                LocalDate.of(2026, 12, 15),
+                "lib-1",
+                NOW.minusSeconds(86400L * 15));
+        when(loanRepository.findById("loan-late")).thenReturn(Optional.of(overdue));
+        ConflictException overdueErr = assertThrows(
+                ConflictException.class, () -> coordinator.renewLoan("lib-1", "loan-late"));
+        assertEquals("LOAN_OVERDUE", overdueErr.getCode());
+
+        // Another student's waiting reservation blocks renewal
+        Loan blocked = Loan.issue(
+                "loan-res",
+                "stu-1",
+                "book-1",
+                LocalDate.of(2026, 12, 12),
+                LocalDate.of(2026, 12, 26),
+                "lib-1",
+                NOW.minusSeconds(86400L * 4));
+        when(loanRepository.findById("loan-res")).thenReturn(Optional.of(blocked));
+        Reservation otherWaiter = new Reservation(
+                "res-other",
+                "stu-2",
+                "book-1",
+                ReservationStatus.WAITING,
+                NOW.minusSeconds(3600),
+                null,
+                NOW.minusSeconds(3600));
+        when(reservationRepository.findByBookIdAndStatusInOrderByCreatedAtAscIdAsc(
+                eq("book-1"), any())).thenReturn(List.of(otherWaiter));
+        ConflictException resErr = assertThrows(
+                ConflictException.class, () -> coordinator.renewLoan("lib-1", "loan-res"));
+        assertEquals("RESERVATION_CONFLICT", resErr.getCode());
     }
 }

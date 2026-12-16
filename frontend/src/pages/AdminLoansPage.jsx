@@ -4,6 +4,7 @@ import {
   AlertTriangle,
   ArrowLeftRight,
   BookCheck,
+  CalendarPlus,
   CheckCircle2,
   Coins,
   Plus,
@@ -17,6 +18,7 @@ import {
   fetchStudents,
   issueLoan,
   normalizeApiError,
+  renewLoan,
   returnLoan,
   settleLoanFine,
 } from '@/api/client';
@@ -93,19 +95,25 @@ export default function AdminLoansPage() {
   const [issueError, setIssueError] = useState('');
   const [submitting, setSubmitting] = useState(false);
 
-  // Return & settle fine dialogs
+  // Return, renew & settle fine dialogs
   const [returnDialog, setReturnDialog] = useState({ open: false, loan: null });
   const [returnError, setReturnError] = useState('');
+  const [renewDialog, setRenewDialog] = useState({ open: false, loan: null });
+  const [renewError, setRenewError] = useState('');
   const [settleDialog, setSettleDialog] = useState({ open: false, loan: null });
   const [settleError, setSettleError] = useState('');
 
   useEffect(() => {
     const t = window.setTimeout(() => {
-      setDebouncedQuery(queryInput);
-      setPage(0);
+      if (queryInput === debouncedQuery) {
+        setLoading(false);
+      } else {
+        setDebouncedQuery(queryInput);
+        setPage(0);
+      }
     }, 300);
     return () => window.clearTimeout(t);
-  }, [queryInput]);
+  }, [queryInput, debouncedQuery]);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -218,6 +226,25 @@ export default function AdminLoansPage() {
       refreshAll();
     } catch (err) {
       setReturnError(normalizeApiError(err, 'Could not complete book return.').message);
+    } finally {
+      setSubmitting(false);
+    }
+  }
+
+  async function handleConfirmRenew() {
+    if (!renewDialog.loan) return;
+    setSubmitting(true);
+    setRenewError('');
+    try {
+      const updated = await renewLoan(renewDialog.loan.id);
+      showToast({
+        title: 'Loan renewed (+7 days)',
+        description: `Extended "${updated.bookTitle}" due date to ${updated.dueDate}.`,
+      });
+      setRenewDialog({ open: false, loan: null });
+      refreshAll();
+    } catch (err) {
+      setRenewError(normalizeApiError(err, 'Could not renew this loan.').message);
     } finally {
       setSubmitting(false);
     }
@@ -384,6 +411,11 @@ export default function AdminLoansPage() {
                     </TableCell>
                     <TableCell className="font-mono text-xs text-[#202622] tabular-nums">
                       {formatIsoDate(loan.dueDate)}
+                      {loan.renewalCount > 0 && (
+                        <span className="block text-[11px] text-[#5A625D]">
+                          Renewed ({loan.renewalCount}/1)
+                        </span>
+                      )}
                       {loan.returnDate && (
                         <span className="block text-[11px] text-[#5A625D]">
                           Ret: {loan.returnDate}
@@ -397,7 +429,22 @@ export default function AdminLoansPage() {
                       <FineStatusBadge loan={loan} />
                     </TableCell>
                     <TableCell className="text-right">
-                      <div className="inline-flex justify-end gap-1.5">
+                      <div className="inline-flex flex-wrap justify-end gap-1.5">
+                        {loan.status === 'ACTIVE' &&
+                          !loan.overdue &&
+                          loan.renewalCount < 1 && (
+                            <Button
+                              variant="outline"
+                              size="sm"
+                              onClick={() => {
+                                setRenewError('');
+                                setRenewDialog({ open: true, loan });
+                              }}
+                            >
+                              <CalendarPlus className="h-3.5 w-3.5 text-[#263F35]" />
+                              Renew
+                            </Button>
+                          )}
                         {loan.status === 'ACTIVE' && (
                           <Button
                             variant="outline"
@@ -570,6 +617,49 @@ export default function AdminLoansPage() {
                 </Button>
                 <Button onClick={handleConfirmReturn} disabled={submitting}>
                   {submitting ? 'Processing...' : 'Confirm Return'}
+                </Button>
+              </div>
+            </div>
+          )}
+        </Dialog>
+
+        {/* Renew Loan Confirmation Dialog */}
+        <Dialog
+          open={renewDialog.open}
+          onClose={() => !submitting && setRenewDialog({ open: false, loan: null })}
+          title="Renew Active Loan (+7 Days)"
+          description="Extends an eligible non-overdue, once-per-loan checkout by 7 calendar days when no other student is waiting."
+        >
+          {renewError && (
+            <Alert variant="destructive" className="mb-4">
+              <AlertDescription>{renewError}</AlertDescription>
+            </Alert>
+          )}
+          {renewDialog.loan && (
+            <div className="space-y-4">
+              <div className="space-y-1.5 rounded-lg border border-[#E3E1D9] bg-[#F7F6F2] p-3 text-xs text-[#5A625D]">
+                <p>
+                  <strong className="text-[#202622]">Title:</strong> {renewDialog.loan.bookTitle}
+                </p>
+                <p>
+                  <strong className="text-[#202622]">Borrower:</strong>{' '}
+                  {renewDialog.loan.studentName} ({renewDialog.loan.studentCode})
+                </p>
+                <p>
+                  <strong className="text-[#202622]">Current Due Date:</strong>{' '}
+                  <span className="font-mono">{renewDialog.loan.dueDate}</span>
+                </p>
+              </div>
+              <div className="flex justify-end gap-2 border-t border-[#E3E1D9] pt-4">
+                <Button
+                  variant="outline"
+                  onClick={() => setRenewDialog({ open: false, loan: null })}
+                  disabled={submitting}
+                >
+                  Cancel
+                </Button>
+                <Button onClick={handleConfirmRenew} disabled={submitting}>
+                  {submitting ? 'Renewing...' : 'Confirm Renewal'}
                 </Button>
               </div>
             </div>

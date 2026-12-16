@@ -70,4 +70,25 @@ function FineStatusBadge({ loan }) {
   );
 }
 
-export { AvailabilityBadge, FineStatusBadge, LoanStatusBadge, MatchBadge };
+export { AvailabilityBadge, FineStatusBadge, LoanStatusBadge, MatchBadge, ReservationStatusBadge };
+
+function ReservationStatusBadge({ status, waitingPosition }) {
+  if (!status) return null;
+  if (status === 'READY') {
+    return <Badge variant="success">Ready for pickup</Badge>;
+  }
+  if (status === 'WAITING') {
+    return (
+      <Badge variant="warning" className="tabular-nums">
+        {waitingPosition ? `Waiting · #${waitingPosition}` : 'Waiting'}
+      </Badge>
+    );
+  }
+  if (status === 'FULFILLED') {
+    return <Badge variant="primary">Issued</Badge>;
+  }
+  if (status === 'EXPIRED') {
+    return <Badge variant="destructive">Expired</Badge>;
+  }
+  return <Badge variant="neutral">Cancelled</Badge>;
+}

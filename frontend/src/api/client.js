@@ -240,6 +240,11 @@ export async function returnLoan(loanId) {
   return response.data;
 }
 
+export async function renewLoan(loanId) {
+  const response = await apiClient.post(`/loans/${encodeURIComponent(loanId)}/renew`);
+  return response.data;
+}
+
 export async function settleLoanFine(loanId) {
   const response = await apiClient.post(`/loans/${encodeURIComponent(loanId)}/settle-fine`);
   return response.data;
@@ -253,6 +258,50 @@ export async function fetchRecommendations(signal) {
 
 export async function fetchAnalytics(signal) {
   const response = await apiClient.get('/analytics', { signal });
+  return response.data;
+}
+
+// Reservations (Phase 4)
+export async function fetchMyReservations(signal) {
+  const response = await apiClient.get('/reservations/me', { signal });
+  return response.data;
+}
+
+export async function createReservation(bookId) {
+  const response = await apiClient.post('/reservations', { bookId });
+  return response.data;
+}
+
+export async function cancelReservation(reservationId) {
+  await apiClient.delete(`/reservations/${encodeURIComponent(reservationId)}`);
+}
+
+export async function fetchReservations(params = {}, signal) {
+  const cleanParams = {
+    page: params.page ?? 0,
+    size: params.size ?? 20,
+  };
+  if (params.bookId) cleanParams.bookId = params.bookId;
+  if (params.status) cleanParams.status = params.status;
+  if (params.q && params.q.trim()) cleanParams.q = params.q.trim();
+  const response = await apiClient.get('/reservations', { params: cleanParams, signal });
+  return response.data;
+}
+
+// Notifications (Phase 4)
+export async function fetchMyNotifications(signal) {
+  const response = await apiClient.get('/notifications/me', { signal });
+  return response.data;
+}
+
+// Reading Insights & Preferences (Phase 4)
+export async function fetchReadingInsights(signal) {
+  const response = await apiClient.get('/reading-insights/me', { signal });
+  return response.data;
+}
+
+export async function updateMyPreferences(payload) {
+  const response = await apiClient.patch('/students/me/preferences', payload);
   return response.data;
 }
 

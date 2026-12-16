@@ -1,9 +1,11 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Link, NavLink, useNavigate } from 'react-router-dom';
 import {
   ArrowLeftRight,
   BarChart3,
+  Bell,
   BookCopy,
+  BookmarkCheck,
   BookOpen,
   ClipboardList,
   Info,
@@ -11,27 +13,45 @@ import {
   Library,
   LogOut,
   Menu,
+  TrendingUp,
   Users,
   X,
 } from 'lucide-react';
+import { fetchMyNotifications } from '@/api/client';
 import { useAuth } from '@/hooks/useAuth';
 import { useToast } from '@/hooks/useToast';
+import { ThemeToggle } from '@/components/ThemeToggle';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { cn } from '@/lib/utils';
 
 function AppShell({ children }) {
-  const { user, isLibrarian, logout } = useAuth();
+  const { user, isLibrarian, isStudent, logout } = useAuth();
   const { showToast } = useToast();
   const navigate = useNavigate();
   const [mobileOpen, setMobileOpen] = useState(false);
   const [signingOut, setSigningOut] = useState(false);
+  const [alertCount, setAlertCount] = useState(0);
+
+  useEffect(() => {
+    if (!isStudent) return undefined;
+    const controller = new AbortController();
+    fetchMyNotifications(controller.signal)
+      .then((list) => {
+        if (!controller.signal.aborted) {
+          setAlertCount((list || []).length);
+        }
+      })
+      .catch(() => {});
+    return () => controller.abort();
+  }, [isStudent]);
 
   const navItems = isLibrarian
     ? [
         { to: '/admin/dashboard', label: 'Dashboard', icon: LayoutDashboard },
         { to: '/admin/analytics', label: 'Analytics', icon: BarChart3 },
         { to: '/admin/loans', label: 'Circulation', icon: ArrowLeftRight },
+        { to: '/admin/reservations', label: 'Reservations', icon: BookmarkCheck },
         { to: '/admin/books', label: 'Manage Books', icon: BookCopy },
         { to: '/admin/students', label: 'Student Directory', icon: Users },
         { to: '/app/books', label: 'Browse Catalogue', icon: Library },
@@ -40,6 +60,14 @@ function AppShell({ children }) {
     : [
         { to: '/app/dashboard', label: 'Dashboard', icon: LayoutDashboard },
         { to: '/app/my-loans', label: 'My Loans', icon: ClipboardList },
+        { to: '/app/my-reservations', label: 'Reservations', icon: BookmarkCheck },
+        {
+          to: '/app/notifications',
+          label: 'Notifications',
+          icon: Bell,
+          badgeCount: alertCount,
+        },
+        { to: '/app/insights', label: 'Reading Insights', icon: TrendingUp },
         { to: '/app/books', label: 'Catalogue', icon: Library },
         { to: '/about', label: 'About Libra', icon: Info },
       ];
@@ -112,7 +140,12 @@ function AppShell({ children }) {
               }
             >
               <Icon className="h-4 w-4 shrink-0" strokeWidth={1.75} />
-              <span>{item.label}</span>
+              <span className="flex-1">{item.label}</span>
+              {item.badgeCount > 0 && (
+                <span className="rounded bg-[#B68D57] px-1.5 py-0.5 font-mono text-[10px] font-semibold text-white tabular-nums">
+                  {item.badgeCount}
+                </span>
+              )}
             </NavLink>
           );
         })}
@@ -139,7 +172,7 @@ function AppShell({ children }) {
     <div className="flex min-h-screen bg-[#F7F6F2] text-[#202622]">
       {/* Desktop sidebar */}
       <aside className="hidden w-60 shrink-0 border-r border-[#E3E1D9] bg-[#F0EFE9] md:block">
-        <div className="sticky top-0 h-screen">{sidebarContent}</div>
+        <div className="sticky top-0 h-screen overflow-y-auto">{sidebarContent}</div>
       </aside>
 
       {/* Mobile drawer */}
@@ -177,10 +210,11 @@ function AppShell({ children }) {
             </span>
           </div>
 
-          <div className="flex items-center gap-3">
+          <div className="flex items-center gap-2 sm:gap-3">
             <span className="hidden text-xs text-[#5A625D] sm:inline">
               Signed in as <strong className="font-medium text-[#202622]">{user?.name}</strong>
             </span>
+            <ThemeToggle />
             <Button
               variant="outline"
               size="sm"

@@ -2,6 +2,7 @@ package com.libra.service;
 
 import com.libra.dto.CreateStudentRequest;
 import com.libra.dto.PageResponse;
+import com.libra.dto.UpdatePreferencesRequest;
 import com.libra.dto.UpdateStudentRequest;
 import com.libra.dto.UserSummary;
 import com.libra.exception.ConflictException;
@@ -114,6 +115,14 @@ public class MemberService {
                 request.name(),
                 request.department(),
                 request.preferredCategories());
+        return UserSummary.from(userRepository.save(user));
+    }
+
+    public UserSummary updateSelfPreferences(String studentId, UpdatePreferencesRequest request) {
+        User user = userRepository
+                .findById(studentId)
+                .orElseThrow(() -> new ResourceNotFoundException("Student account not found."));
+        user.updateSelfPreferences(request.preferredCategories(), request.readingGoal());
         return UserSummary.from(userRepository.save(user));
     }
 

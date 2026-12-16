@@ -2,13 +2,17 @@ package com.libra.controller;
 
 import com.libra.dto.CreateStudentRequest;
 import com.libra.dto.PageResponse;
+import com.libra.dto.UpdatePreferencesRequest;
 import com.libra.dto.UpdateStudentRequest;
 import com.libra.dto.UserSummary;
+import com.libra.security.LibraUserPrincipal;
 import com.libra.service.MemberService;
 import jakarta.validation.Valid;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
+import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PatchMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.PutMapping;
@@ -48,5 +52,12 @@ public class StudentController {
             @PathVariable String id,
             @Valid @RequestBody UpdateStudentRequest request) {
         return ResponseEntity.ok(memberService.updateStudentProfile(id, request));
+    }
+
+    @PatchMapping("/me/preferences")
+    public ResponseEntity<UserSummary> updateOwnPreferences(
+            @Valid @RequestBody UpdatePreferencesRequest request,
+            @AuthenticationPrincipal LibraUserPrincipal principal) {
+        return ResponseEntity.ok(memberService.updateSelfPreferences(principal.getId(), request));
     }
 }

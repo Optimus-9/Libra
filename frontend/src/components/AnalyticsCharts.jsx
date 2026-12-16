@@ -8,6 +8,7 @@ import {
   XAxis,
   YAxis,
 } from 'recharts';
+import { useTheme } from '@/hooks/useTheme';
 import { EmptyState } from '@/components/EmptyState';
 
 function formatShortIsoDate(isoDate) {
@@ -15,14 +16,43 @@ function formatShortIsoDate(isoDate) {
   return isoDate.slice(5);
 }
 
-const TOOLTIP_STYLE = {
-  backgroundColor: '#FFFFFF',
-  borderColor: '#E3E1D9',
-  borderRadius: '8px',
-  fontSize: '12px',
-};
+function getChartPalette(isDark) {
+  return isDark
+    ? {
+        grid: '#2C3731',
+        axis: '#2C3731',
+        tick: '#A4AEA8',
+        primaryBar: '#4F8A72',
+        accentBar: '#C9A16B',
+        tooltipStyle: {
+          backgroundColor: '#1A211D',
+          borderColor: '#2C3731',
+          borderRadius: '8px',
+          color: '#EAECE8',
+          fontSize: '12px',
+        },
+        itemStyle: { color: '#EAECE8' },
+      }
+    : {
+        grid: '#E3E1D9',
+        axis: '#E3E1D9',
+        tick: '#5A625D',
+        primaryBar: '#263F35',
+        accentBar: '#B68D57',
+        tooltipStyle: {
+          backgroundColor: '#FFFFFF',
+          borderColor: '#E3E1D9',
+          borderRadius: '8px',
+          color: '#202622',
+          fontSize: '12px',
+        },
+        itemStyle: { color: '#202622' },
+      };
+}
 
 function BorrowingTrendChart({ data }) {
+  const { isDark } = useTheme();
+  const palette = getChartPalette(isDark);
   const chartData = (data || []).map((item) => ({
     ...item,
     shortDate: formatShortIsoDate(item.date),
@@ -42,25 +72,31 @@ function BorrowingTrendChart({ data }) {
     <div className="h-64 w-full sm:h-72">
       <ResponsiveContainer width="100%" height="100%">
         <BarChart data={chartData} margin={{ top: 8, right: 12, left: -16, bottom: 8 }}>
-          <CartesianGrid strokeDasharray="3 3" stroke="#E3E1D9" vertical={false} />
+          <CartesianGrid strokeDasharray="3 3" stroke={palette.grid} vertical={false} />
           <XAxis
             dataKey="shortDate"
-            tick={{ fill: '#5A625D', fontSize: 11 }}
-            axisLine={{ stroke: '#E3E1D9' }}
+            tick={{ fill: palette.tick, fontSize: 11 }}
+            axisLine={{ stroke: palette.axis }}
             tickLine={false}
           />
           <YAxis
-            tick={{ fill: '#5A625D', fontSize: 11 }}
+            tick={{ fill: palette.tick, fontSize: 11 }}
             axisLine={false}
             tickLine={false}
             allowDecimals={false}
           />
           <Tooltip
-            contentStyle={TOOLTIP_STYLE}
+            contentStyle={palette.tooltipStyle}
+            itemStyle={palette.itemStyle}
             labelFormatter={(label, payload) => payload?.[0]?.payload?.date || label}
             formatter={(value) => [value, 'Loans Issued']}
           />
-          <Bar dataKey="count" name="Loans Issued" fill="#263F35" radius={[4, 4, 0, 0]} />
+          <Bar
+            dataKey="count"
+            name="Loans Issued"
+            fill={palette.primaryBar}
+            radius={[4, 4, 0, 0]}
+          />
         </BarChart>
       </ResponsiveContainer>
     </div>
@@ -68,6 +104,8 @@ function BorrowingTrendChart({ data }) {
 }
 
 function CategoryDemandChart({ data }) {
+  const { isDark } = useTheme();
+  const palette = getChartPalette(isDark);
   const chartData = data || [];
 
   if (chartData.length === 0) {
@@ -84,25 +122,34 @@ function CategoryDemandChart({ data }) {
     <div className="h-64 w-full sm:h-72">
       <ResponsiveContainer width="100%" height="100%">
         <BarChart data={chartData} margin={{ top: 8, right: 12, left: -16, bottom: 20 }}>
-          <CartesianGrid strokeDasharray="3 3" stroke="#E3E1D9" vertical={false} />
+          <CartesianGrid strokeDasharray="3 3" stroke={palette.grid} vertical={false} />
           <XAxis
             dataKey="category"
             height={46}
-            tick={{ fill: '#5A625D', fontSize: 11 }}
-            axisLine={{ stroke: '#E3E1D9' }}
+            tick={{ fill: palette.tick, fontSize: 11 }}
+            axisLine={{ stroke: palette.axis }}
             tickLine={false}
             interval={0}
             angle={-15}
             textAnchor="end"
           />
           <YAxis
-            tick={{ fill: '#5A625D', fontSize: 11 }}
+            tick={{ fill: palette.tick, fontSize: 11 }}
             axisLine={false}
             tickLine={false}
             allowDecimals={false}
           />
-          <Tooltip contentStyle={TOOLTIP_STYLE} formatter={(value) => [value, 'Total Loans']} />
-          <Bar dataKey="count" name="Total Loans" fill="#B68D57" radius={[4, 4, 0, 0]} />
+          <Tooltip
+            contentStyle={palette.tooltipStyle}
+            itemStyle={palette.itemStyle}
+            formatter={(value) => [value, 'Total Loans']}
+          />
+          <Bar
+            dataKey="count"
+            name="Total Loans"
+            fill={palette.accentBar}
+            radius={[4, 4, 0, 0]}
+          />
         </BarChart>
       </ResponsiveContainer>
     </div>

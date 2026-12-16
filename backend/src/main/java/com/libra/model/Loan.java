@@ -14,6 +14,9 @@ import org.springframework.data.mongodb.core.mapping.Document;
 @Document(collection = "loans")
 public class Loan {
 
+    public static final int MAX_RENEWALS = 1;
+    public static final int RENEWAL_DAYS = 7;
+
     @Id
     private String id;
     private String studentId;
@@ -135,6 +138,27 @@ public class Loan {
         this.fineSettled = true;
         this.fineSettledAt = Objects.requireNonNull(settledAt, "settledAt must not be null");
         this.fineSettledBy = requireNonBlank(librarianId, "FineSettledBy");
+    }
+
+    public LocalDate renew(LocalDate referenceDate) {
+        Objects.requireNonNull(referenceDate, "referenceDate must not be null");
+        if (this.status != LoanStatus.ACTIVE) {
+            throw new ConflictException(
+                    "LOAN_ALREADY_RETURNED", "Only active loans can be renewed.");
+        }
+        if (this.renewalCount >= MAX_RENEWALS) {
+            throw new ConflictException(
+                    "RENEWAL_LIMIT_REACHED",
+                    "This loan has already used its maximum of " + MAX_RENEWALS + " renewal.");
+        }
+        if (isOverdueOn(referenceDate)) {
+            throw new ConflictException(
+                    "LOAN_OVERDUE",
+                    "Overdue loans cannot be renewed. Return the volume and settle fines.");
+        }
+        this.dueDate = this.dueDate.plusDays(RENEWAL_DAYS);
+        this.renewalCount += 1;
+        return this.dueDate;
     }
 
     public boolean isOverdueOn(LocalDate referenceDate) {

@@ -1,11 +1,13 @@
 import { HashRouter, Route, Routes } from 'react-router-dom';
 import { AuthProvider } from '@/context/AuthContext';
+import { ThemeProvider } from '@/context/ThemeContext';
 import { ToastProvider } from '@/context/ToastContext';
 import { ProtectedRoute } from '@/components/ProtectedRoute';
 import AboutPage from '@/pages/AboutPage';
 import AdminAnalyticsPage from '@/pages/AdminAnalyticsPage';
 import AdminBooksPage from '@/pages/AdminBooksPage';
 import AdminLoansPage from '@/pages/AdminLoansPage';
+import AdminReservationsPage from '@/pages/AdminReservationsPage';
 import AdminStudentsPage from '@/pages/AdminStudentsPage';
 import BookDetailPage from '@/pages/BookDetailPage';
 import BooksPage from '@/pages/BooksPage';
@@ -13,15 +15,19 @@ import LandingPage from '@/pages/LandingPage';
 import LibrarianDashboardPage from '@/pages/LibrarianDashboardPage';
 import LoginPage from '@/pages/LoginPage';
 import NotFoundPage from '@/pages/NotFoundPage';
+import NotificationsPage from '@/pages/NotificationsPage';
+import ReadingInsightsPage from '@/pages/ReadingInsightsPage';
 import StudentDashboardPage from '@/pages/StudentDashboardPage';
 import StudentLoansPage from '@/pages/StudentLoansPage';
+import StudentReservationsPage from '@/pages/StudentReservationsPage';
 
 export default function App() {
   return (
-    <ToastProvider>
-      <AuthProvider>
-        <HashRouter>
-          <Routes>
+    <ThemeProvider>
+      <ToastProvider>
+        <AuthProvider>
+          <HashRouter>
+            <Routes>
             <Route path="/" element={<LandingPage />} />
             <Route path="/about" element={<AboutPage />} />
             <Route path="/login" element={<LoginPage />} />
@@ -39,6 +45,30 @@ export default function App() {
               element={
                 <ProtectedRoute allowedRoles={['STUDENT']}>
                   <StudentLoansPage />
+                </ProtectedRoute>
+              }
+            />
+            <Route
+              path="/app/my-reservations"
+              element={
+                <ProtectedRoute allowedRoles={['STUDENT']}>
+                  <StudentReservationsPage />
+                </ProtectedRoute>
+              }
+            />
+            <Route
+              path="/app/notifications"
+              element={
+                <ProtectedRoute allowedRoles={['STUDENT']}>
+                  <NotificationsPage />
+                </ProtectedRoute>
+              }
+            />
+            <Route
+              path="/app/insights"
+              element={
+                <ProtectedRoute allowedRoles={['STUDENT']}>
+                  <ReadingInsightsPage />
                 </ProtectedRoute>
               }
             />
@@ -84,6 +114,14 @@ export default function App() {
               }
             />
             <Route
+              path="/admin/reservations"
+              element={
+                <ProtectedRoute allowedRoles={['LIBRARIAN']}>
+                  <AdminReservationsPage />
+                </ProtectedRoute>
+              }
+            />
+            <Route
               path="/admin/books"
               element={
                 <ProtectedRoute allowedRoles={['LIBRARIAN']}>
@@ -101,9 +139,10 @@ export default function App() {
             />
 
             <Route path="*" element={<NotFoundPage />} />
-          </Routes>
-        </HashRouter>
-      </AuthProvider>
-    </ToastProvider>
+            </Routes>
+          </HashRouter>
+        </AuthProvider>
+      </ToastProvider>
+    </ThemeProvider>
   );
 }

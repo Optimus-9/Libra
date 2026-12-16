@@ -1,6 +1,7 @@
 import { Link } from 'react-router-dom';
 import { BookOpen, ArrowRight } from 'lucide-react';
 import { useAuth } from '@/hooks/useAuth';
+import { ThemeToggle } from '@/components/ThemeToggle';
 import { Button } from '@/components/ui/button';
 
 function PublicHeader() {
@@ -22,13 +23,14 @@ function PublicHeader() {
           </span>
         </Link>
 
-        <nav aria-label="Public navigation" className="flex items-center gap-4 sm:gap-6">
+        <nav aria-label="Public navigation" className="flex items-center gap-3 sm:gap-5">
           <Link
             to="/about"
             className="text-sm font-medium text-[#5A625D] transition-colors hover:text-[#202622]"
           >
             About
           </Link>
+          <ThemeToggle />
           {user ? (
             <Link to={workspacePath}>
               <Button size="sm">

@@ -68,6 +68,7 @@ public class BookService {
         PaginationSupport.validatePageRequest(page, size);
         String normalizedSort = normalizeSort(sort);
         String normalizedQuery = normalizeQuery(q);
+        circulationCoordinator.reconcileExpiredReservationsIfAny();
 
         Query query = new Query();
         List<Criteria> criteria = new ArrayList<>();
@@ -123,6 +124,7 @@ public class BookService {
     }
 
     public BookResponse getBookById(String id, Role callerRole) {
+        circulationCoordinator.reconcileExpiredReservationsIfAny();
         Book book = bookRepository
                 .findById(id)
                 .orElseThrow(() -> new ResourceNotFoundException("Book not found."));

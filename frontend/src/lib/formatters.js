@@ -13,3 +13,14 @@ export function formatIsoDate(dateStr) {
   if (!dateStr) return '—';
   return dateStr;
 }
+
+export function formatTimestamp(isoInstant) {
+  if (!isoInstant) return '—';
+  const date = new Date(isoInstant);
+  if (Number.isNaN(date.getTime())) return String(isoInstant);
+  return new Intl.DateTimeFormat('en-IN', {
+    timeZone: 'Asia/Kolkata',
+    dateStyle: 'medium',
+    timeStyle: 'short',
+  }).format(date);
+}

@@ -6,6 +6,7 @@ import static org.mockito.Mockito.when;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.user;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
@@ -56,6 +57,43 @@ class StudentControllerTest {
         mockMvc.perform(get("/api/students").with(user(principal(Role.STUDENT))))
                 .andExpect(status().isForbidden())
                 .andExpect(jsonPath("$.code").value("FORBIDDEN"));
+
+        mockMvc.perform(patch("/api/students/me/preferences")
+                        .with(user(principal(Role.LIBRARIAN)))
+                        .with(csrf())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"readingGoal\":15}"))
+                .andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.code").value("FORBIDDEN"));
+
+        mockMvc.perform(patch("/api/students/me/preferences")
+                        .with(user(principal(Role.STUDENT)))
+                        .with(csrf())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"readingGoal\":0}"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("VALIDATION_ERROR"));
+
+        UserSummary updated = new UserSummary(
+                "stu-1",
+                "Stu",
+                "stu@example.test",
+                Role.STUDENT,
+                true,
+                "CS",
+                "S-1",
+                List.of("Programming", "Science"),
+                18);
+        when(memberService.updateSelfPreferences(eq("stu-1"), any())).thenReturn(updated);
+
+        mockMvc.perform(patch("/api/students/me/preferences")
+                        .with(user(principal(Role.STUDENT)))
+                        .with(csrf())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"preferredCategories\":[\"Programming\",\"Science\"],\"readingGoal\":18}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.readingGoal").value(18))
+                .andExpect(jsonPath("$.preferredCategories[1]").value("Science"));
     }
 
     @Test

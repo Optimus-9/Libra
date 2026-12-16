@@ -1,12 +1,22 @@
 import { useEffect, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
-import { ArrowLeft, BookCopy, Compass, Hash, Layers, Tag } from 'lucide-react';
-import { fetchBookById, normalizeApiError } from '@/api/client';
+import { ArrowLeft, BookCopy, BookmarkCheck, Clock, Compass, Hash, Layers, Tag, Trash2 } from 'lucide-react';
+import {
+  cancelReservation,
+  createReservation,
+  fetchBookById,
+  fetchMyLoans,
+  fetchMyReservations,
+  normalizeApiError,
+} from '@/api/client';
+import { formatTimestamp } from '@/lib/formatters';
 import { useAuth } from '@/hooks/useAuth';
+import { useToast } from '@/hooks/useToast';
 import { AppShell } from '@/components/AppShell';
 import { BookCover } from '@/components/BookCover';
 import { ErrorState } from '@/components/EmptyState';
-import { AvailabilityBadge } from '@/components/StatusBadge';
+import { AvailabilityBadge, ReservationStatusBadge } from '@/components/StatusBadge';
+import { Alert, AlertDescription } from '@/components/ui/alert';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
@@ -14,19 +24,42 @@ import { Skeleton } from '@/components/ui/skeleton';
 
 export default function BookDetailPage() {
   const { id } = useParams();
-  const { isLibrarian } = useAuth();
+  const { isLibrarian, isStudent } = useAuth();
+  const { showToast } = useToast();
   const [book, setBook] = useState(null);
+  const [activeLoan, setActiveLoan] = useState(null);
+  const [activeReservation, setActiveReservation] = useState(null);
+  const [actionLoading, setActionLoading] = useState(false);
+  const [actionError, setActionError] = useState('');
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [reloadKey, setReloadKey] = useState(0);
 
   useEffect(() => {
     const controller = new AbortController();
-    fetchBookById(id, controller.signal)
-      .then((data) => {
+    const calls = [fetchBookById(id, controller.signal)];
+    if (isStudent) {
+      calls.push(fetchMyLoans({ status: 'ACTIVE' }, controller.signal));
+      calls.push(fetchMyReservations(controller.signal));
+    }
+
+    Promise.all(calls)
+      .then(([bookData, myLoans, myReservations]) => {
         if (!controller.signal.aborted) {
           setError('');
-          setBook(data);
+          setBook(bookData);
+          if (isStudent) {
+            const loanMatch = (myLoans || []).find((l) => l.bookId === id) || null;
+            const resMatch =
+              (myReservations || []).find(
+                (r) => r.bookId === id && (r.status === 'READY' || r.status === 'WAITING')
+              ) || null;
+            setActiveLoan(loanMatch);
+            setActiveReservation(resMatch);
+          } else {
+            setActiveLoan(null);
+            setActiveReservation(null);
+          }
           setLoading(false);
         }
       })
@@ -38,7 +71,46 @@ export default function BookDetailPage() {
         }
       });
     return () => controller.abort();
-  }, [id, reloadKey]);
+  }, [id, isStudent, reloadKey]);
+
+  async function handleReserveBook() {
+    if (!book) return;
+    setActionLoading(true);
+    setActionError('');
+    try {
+      const created = await createReservation(book.id);
+      setActiveReservation(created);
+      showToast({
+        title: 'Reservation placed',
+        description: `Joined the waiting queue for "${book.title}" at position #${created.waitingPosition}.`,
+      });
+      setReloadKey((k) => k + 1);
+    } catch (err) {
+      setActionError(normalizeApiError(err, 'Could not reserve this book.').message);
+    } finally {
+      setActionLoading(false);
+    }
+  }
+
+  async function handleCancelReservation() {
+    if (!activeReservation) return;
+    setActionLoading(true);
+    setActionError('');
+    try {
+      await cancelReservation(activeReservation.id);
+      setActiveReservation(null);
+      showToast({
+        title: 'Reservation cancelled',
+        description: `Released your queue slot for "${book?.title}".`,
+        variant: 'info',
+      });
+      setReloadKey((k) => k + 1);
+    } catch (err) {
+      setActionError(normalizeApiError(err, 'Could not cancel reservation.').message);
+    } finally {
+      setActionLoading(false);
+    }
+  }
 
   return (
     <AppShell>
@@ -187,6 +259,100 @@ export default function BookDetailPage() {
                   </div>
                 </CardContent>
               </Card>
+
+              {isStudent && !book.archived && (
+                <Card>
+                  <CardHeader className="pb-3">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <div className="flex items-center gap-2">
+                        <BookmarkCheck className="h-4 w-4 text-[#B68D57]" />
+                        <CardTitle>Reservation &amp; Borrowing</CardTitle>
+                      </div>
+                      {activeReservation && (
+                        <ReservationStatusBadge
+                          status={activeReservation.status}
+                          waitingPosition={activeReservation.waitingPosition}
+                        />
+                      )}
+                    </div>
+                  </CardHeader>
+                  <CardContent className="space-y-3 text-xs text-[#5A625D]">
+                    {actionError && (
+                      <Alert variant="destructive">
+                        <AlertDescription>{actionError}</AlertDescription>
+                      </Alert>
+                    )}
+
+                    {activeReservation ? (
+                      <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-[#E3E1D9] bg-[#F7F6F2] p-3">
+                        <div className="space-y-1">
+                          {activeReservation.status === 'READY' ? (
+                            <>
+                              <p className="font-medium text-[#202622]">
+                                A returned copy is held for you at the circulation desk.
+                              </p>
+                              <p className="font-mono text-[11px]">
+                                Pickup deadline: {formatTimestamp(activeReservation.readyUntil)}
+                              </p>
+                            </>
+                          ) : (
+                            <>
+                              <p className="font-medium text-[#202622]">
+                                You are #{activeReservation.waitingPosition} in the FIFO waiting
+                                queue.
+                              </p>
+                              <p>
+                                You will receive an alert and a 48-hour hold as soon as your turn
+                                arrives.
+                              </p>
+                            </>
+                          )}
+                        </div>
+                        <Button
+                          variant="outline"
+                          size="sm"
+                          onClick={handleCancelReservation}
+                          disabled={actionLoading}
+                        >
+                          <Trash2 className="h-3.5 w-3.5 text-[#B42318]" />
+                          {actionLoading ? 'Cancelling...' : 'Cancel Reservation'}
+                        </Button>
+                      </div>
+                    ) : activeLoan ? (
+                      <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-[#E3E1D9] bg-[#F7F6F2] p-3">
+                        <p className="text-[#202622]">
+                          You currently hold this book on loan (Due{' '}
+                          <span className="font-mono">{activeLoan.dueDate}</span>).
+                        </p>
+                        <Link to="/app/my-loans">
+                          <Button variant="outline" size="sm">
+                            View in My Loans
+                          </Button>
+                        </Link>
+                      </div>
+                    ) : book.availableCopies === 0 ? (
+                      <div className="flex flex-wrap items-center justify-between gap-3">
+                        <div className="flex items-center gap-2">
+                          <Clock className="h-4 w-4 shrink-0 text-[#B68D57]" />
+                          <span>
+                            All copies are currently allocated. Reserve to join the FIFO waiting
+                            queue (48-hour pickup hold upon return).
+                          </span>
+                        </div>
+                        <Button onClick={handleReserveBook} disabled={actionLoading}>
+                          <BookmarkCheck className="h-4 w-4" />
+                          {actionLoading ? 'Reserving...' : 'Reserve Next Copy'}
+                        </Button>
+                      </div>
+                    ) : (
+                      <p>
+                        Copies are available on shelf ({book.availableCopies} free). Visit the
+                        circulation desk to borrow this volume.
+                      </p>
+                    )}
+                  </CardContent>
+                </Card>
+              )}
             </div>
           </div>
         ) : null}

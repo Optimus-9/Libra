@@ -3,10 +3,12 @@ package com.libra.seed;
 import com.libra.model.Book;
 import com.libra.model.Loan;
 import com.libra.model.LoanStatus;
+import com.libra.model.ReservationStatus;
 import com.libra.model.ShelfLocation;
 import com.libra.model.User;
 import com.libra.repository.BookRepository;
 import com.libra.repository.LoanRepository;
+import com.libra.repository.ReservationRepository;
 import com.libra.repository.UserRepository;
 import com.libra.security.PasswordPolicy;
 import com.libra.service.FineCalculator;
@@ -42,6 +44,7 @@ public class DemoDataInitializer implements ApplicationRunner {
     private final UserRepository userRepository;
     private final BookRepository bookRepository;
     private final LoanRepository loanRepository;
+    private final ReservationRepository reservationRepository;
     private final PasswordEncoder passwordEncoder;
     private final FineCalculator fineCalculator;
     private final Clock clock;
@@ -57,6 +60,7 @@ public class DemoDataInitializer implements ApplicationRunner {
             UserRepository userRepository,
             BookRepository bookRepository,
             LoanRepository loanRepository,
+            ReservationRepository reservationRepository,
             PasswordEncoder passwordEncoder,
             FineCalculator fineCalculator,
             Clock clock,
@@ -69,6 +73,7 @@ public class DemoDataInitializer implements ApplicationRunner {
         this.userRepository = userRepository;
         this.bookRepository = bookRepository;
         this.loanRepository = loanRepository;
+        this.reservationRepository = reservationRepository;
         this.passwordEncoder = passwordEncoder;
         this.fineCalculator = fineCalculator;
         this.clock = clock;
@@ -269,10 +274,11 @@ public class DemoDataInitializer implements ApplicationRunner {
     private void verifyInventoryInvariants() {
         for (Book book : bookRepository.findAll()) {
             long activeLoans = loanRepository.countByBookIdAndStatus(book.getId(), LoanStatus.ACTIVE);
+            long readyHolds = reservationRepository.countByBookIdAndStatus(book.getId(), ReservationStatus.READY);
             if (book.getTotalCopies() < 0
                     || book.getAvailableCopies() < 0
                     || book.getAvailableCopies() > book.getTotalCopies()
-                    || book.getAvailableCopies() + activeLoans != book.getTotalCopies()) {
+                    || book.getAvailableCopies() + activeLoans + readyHolds != book.getTotalCopies()) {
                 throw new IllegalStateException(
                         "Inventory invariant violated for book " + book.getId());
             }

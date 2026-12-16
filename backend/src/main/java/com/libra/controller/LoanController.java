@@ -50,6 +50,12 @@ public class LoanController {
         return ResponseEntity.ok(circulationCoordinator.returnBook(principal.getId(), id));
     }
 
+    @PostMapping("/{id}/renew")
+    public ResponseEntity<LoanResponse> renewLoan(
+            @PathVariable String id, @AuthenticationPrincipal LibraUserPrincipal principal) {
+        return ResponseEntity.ok(circulationCoordinator.renewLoan(principal.getId(), id));
+    }
+
     @PostMapping("/{id}/settle-fine")
     public ResponseEntity<LoanResponse> settleFine(
             @PathVariable String id, @AuthenticationPrincipal LibraUserPrincipal principal) {

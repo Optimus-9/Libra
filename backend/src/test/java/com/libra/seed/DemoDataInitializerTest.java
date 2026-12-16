@@ -13,6 +13,7 @@ import com.libra.model.Book;
 import com.libra.model.User;
 import com.libra.repository.BookRepository;
 import com.libra.repository.LoanRepository;
+import com.libra.repository.ReservationRepository;
 import com.libra.repository.UserRepository;
 import com.libra.service.FineCalculator;
 import java.time.Clock;
@@ -32,11 +33,13 @@ class DemoDataInitializerTest {
         UserRepository userRepo = mock(UserRepository.class);
         BookRepository bookRepo = mock(BookRepository.class);
         LoanRepository loanRepo = mock(LoanRepository.class);
+        ReservationRepository reservationRepo = mock(ReservationRepository.class);
         Clock fixedClock = Clock.fixed(NOW, ZoneOffset.UTC);
-        DemoDataInitializer initializer = new DemoDataInitializer(
+        DemoDataInitializer initializer1 = new DemoDataInitializer(
                 userRepo,
                 bookRepo,
                 loanRepo,
+                reservationRepo,
                 new BCryptPasswordEncoder(),
                 new FineCalculator(fixedClock),
                 fixedClock,
@@ -47,7 +50,7 @@ class DemoDataInitializerTest {
                 "student@example.test",
                 "");
 
-        initializer.run(new DefaultApplicationArguments());
+        initializer1.run(new DefaultApplicationArguments());
 
         verifyNoInteractions(userRepo, bookRepo, loanRepo);
     }
@@ -57,6 +60,7 @@ class DemoDataInitializerTest {
         UserRepository userRepo = mock(UserRepository.class);
         BookRepository bookRepo = mock(BookRepository.class);
         LoanRepository loanRepo = mock(LoanRepository.class);
+        ReservationRepository reservationRepo = mock(ReservationRepository.class);
         Clock fixedClock = Clock.fixed(NOW, ZoneOffset.UTC);
         FineCalculator fineCalculator = new FineCalculator(fixedClock);
 
@@ -64,6 +68,7 @@ class DemoDataInitializerTest {
                 userRepo,
                 bookRepo,
                 loanRepo,
+                reservationRepo,
                 new BCryptPasswordEncoder(),
                 fineCalculator,
                 fixedClock,
@@ -80,6 +85,7 @@ class DemoDataInitializerTest {
                 userRepo,
                 bookRepo,
                 loanRepo,
+                reservationRepo,
                 new BCryptPasswordEncoder(),
                 fineCalculator,
                 fixedClock,
@@ -106,11 +112,13 @@ class DemoDataInitializerTest {
         when(bookRepo.findAll()).thenReturn(List.of());
         when(loanRepo.existsById(any())).thenReturn(false);
 
+        ReservationRepository reservationRepo = mock(ReservationRepository.class);
         Clock fixedClock = Clock.fixed(NOW, ZoneOffset.UTC);
         DemoDataInitializer initializer = new DemoDataInitializer(
                 userRepo,
                 bookRepo,
                 loanRepo,
+                reservationRepo,
                 new BCryptPasswordEncoder(),
                 new FineCalculator(fixedClock),
                 fixedClock,

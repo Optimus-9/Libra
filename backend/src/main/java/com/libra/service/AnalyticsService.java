@@ -7,10 +7,12 @@ import com.libra.dto.TopBookStat;
 import com.libra.model.Book;
 import com.libra.model.Loan;
 import com.libra.model.LoanStatus;
+import com.libra.model.ReservationStatus;
 import com.libra.model.Role;
 import com.libra.model.User;
 import com.libra.repository.BookRepository;
 import com.libra.repository.LoanRepository;
+import com.libra.repository.ReservationRepository;
 import com.libra.repository.UserRepository;
 import java.time.LocalDate;
 import java.util.ArrayList;
@@ -36,16 +38,19 @@ public class AnalyticsService {
     private final BookRepository bookRepository;
     private final LoanRepository loanRepository;
     private final UserRepository userRepository;
+    private final ReservationRepository reservationRepository;
     private final FineCalculator fineCalculator;
 
     public AnalyticsService(
             BookRepository bookRepository,
             LoanRepository loanRepository,
             UserRepository userRepository,
+            ReservationRepository reservationRepository,
             FineCalculator fineCalculator) {
         this.bookRepository = bookRepository;
         this.loanRepository = loanRepository;
         this.userRepository = userRepository;
+        this.reservationRepository = reservationRepository;
         this.fineCalculator = fineCalculator;
     }
 
@@ -68,7 +73,13 @@ public class AnalyticsService {
                 availableCopies += book.getAvailableCopies();
             }
         }
-        long borrowedCopies = Math.max(0L, totalCopies - availableCopies);
+        long heldCopies = reservationRepository.findByStatus(ReservationStatus.READY).stream()
+                .filter(res -> {
+                    Book b = booksById.get(res.getBookId());
+                    return b != null && !b.isArchived();
+                })
+                .count();
+        long borrowedCopies = Math.max(0L, totalCopies - availableCopies - heldCopies);
 
         long activeStudents = allUsers.stream()
                 .filter(u -> u.getRole() == Role.STUDENT && u.isActive())
@@ -160,6 +171,7 @@ public class AnalyticsService {
                 activeTitles,
                 totalCopies,
                 availableCopies,
+                heldCopies,
                 borrowedCopies,
                 activeLoans,
                 dueSoonLoans,

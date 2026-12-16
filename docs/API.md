@@ -218,6 +218,7 @@ curl -b cookies.txt -s http://localhost:8080/api/auth/me
   "activeTitles": 45,
   "totalCopies": 180,
   "availableCopies": 161,
+  "heldCopies": 0,
   "borrowedCopies": 19,
   "activeLoans": 19,
   "dueSoonLoans": 3,
@@ -243,6 +244,69 @@ curl -b cookies.txt -s http://localhost:8080/api/auth/me
       "archived": false,
       "count": 8
     }
+  ]
+}
+```
+
+---
+
+## 7. Smart Reservations, Loan Renewals, Notifications & Reading Insights
+
+| Method | Path | Access | Contract |
+|---|---|---|---|
+| `POST` | `/api/reservations` | `STUDENT` + CSRF | `{ "bookId": "..." }` -> `201 ReservationResponse` (requires `availableCopies == 0`, active student & book, no active loan/reservation on same title) |
+| `GET` | `/api/reservations/me` | `STUDENT` | `200 ReservationResponse[]` (own reservations sorted `READY` -> `WAITING` -> history, with computed 1-based `waitingPosition` when `WAITING`) |
+| `DELETE` | `/api/reservations/{id}` | Owning `STUDENT` + CSRF | `204` cancels `WAITING` or `READY`; rejects non-owners (`403 FORBIDDEN`) and closed holds (`409 RESERVATION_CONFLICT`); cancelling `READY` immediately reallocates or restores free stock |
+| `GET` | `/api/reservations` | `LIBRARIAN` | Query: `bookId`, `status`, `q`, `page`, `size` -> `200 PageResponse<ReservationResponse>` |
+| `POST` | `/api/loans/{id}/renew` | `LIBRARIAN` + CSRF | No body -> `200 LoanResponse` (`+7` days once per active non-overdue loan with no other student's active reservation; inventory unchanged) |
+| `GET` | `/api/notifications/me` | `STUDENT` | `200 NotificationResponse[]` derived alerts with stable IDs (`overdue:<loanId>`, `due:<loanId>`, `ready:<reservationId>`) |
+| `GET` | `/api/reading-insights/me` | `STUDENT` | `200 ReadingInsightsResponse` (`year`, `completedThisYear`, `totalCompletedLoans`, `activeLoans`, `readingGoal`, `goalProgressPercent`, `preferredCategories`, `categoryCounts`) |
+| `PATCH` | `/api/students/me/preferences` | `STUDENT` + CSRF | `{ "preferredCategories"?: string[], "readingGoal"?: 1..100 }` -> `200 UserSummary` (updates own preferences and goal cleanly) |
+
+### `ReservationResponse`
+```json
+{
+  "id": "res-001",
+  "studentId": "user-student-001",
+  "studentName": "Ananya Verma",
+  "studentCode": "STU-2026-001",
+  "bookId": "book-015",
+  "bookTitle": "Structure and Interpretation of Computer Programs",
+  "bookAuthor": "Harold Abelson & Gerald Sussman",
+  "status": "READY",
+  "createdAt": "2026-12-16T10:00:00Z",
+  "readyUntil": "2026-12-18T10:00:00Z",
+  "updatedAt": "2026-12-16T10:15:00Z",
+  "waitingPosition": null
+}
+```
+
+### `NotificationResponse` & `ReadingInsightsResponse`
+```json
+{
+  "id": "ready:res-001",
+  "type": "RESERVATION_READY",
+  "title": "Reservation ready: Structure and Interpretation of Computer Programs",
+  "message": "A returned copy is held at the circulation desk. Collect before the 48-hour hold expires on 2026-12-18.",
+  "relatedId": "res-001",
+  "bookId": "book-015",
+  "bookTitle": "Structure and Interpretation of Computer Programs",
+  "relevantDate": "2026-12-18",
+  "timestamp": "2026-12-18T10:00:00Z",
+  "actionRoute": "/app/my-reservations"
+}
+```
+```json
+{
+  "year": 2026,
+  "completedThisYear": 4,
+  "totalCompletedLoans": 6,
+  "activeLoans": 2,
+  "readingGoal": 12,
+  "goalProgressPercent": 33,
+  "preferredCategories": ["Programming", "Computer Science"],
+  "categoryCounts": [
+    { "category": "Programming", "count": 5 }
   ]
 }
 ```

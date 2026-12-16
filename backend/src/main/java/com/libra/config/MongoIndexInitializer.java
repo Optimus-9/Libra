@@ -3,6 +3,8 @@ package com.libra.config;
 import com.libra.model.Book;
 import com.libra.model.Loan;
 import com.libra.model.LoanStatus;
+import com.libra.model.Reservation;
+import com.libra.model.ReservationStatus;
 import com.libra.model.User;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -56,7 +58,8 @@ public class MongoIndexInitializer implements ApplicationRunner {
         ensureUserIndexes();
         ensureBookIndexes();
         ensureLoanIndexes();
-        log.info("Verified MongoDB indexes for users, books, and loans collections.");
+        ensureReservationIndexes();
+        log.info("Verified MongoDB indexes for users, books, loans, and reservations collections.");
     }
 
     private void ensureUserIndexes() {
@@ -125,5 +128,33 @@ public class MongoIndexInitializer implements ApplicationRunner {
                         .partial(
                                 PartialIndexFilter.of(
                                         Criteria.where("status").is(LoanStatus.ACTIVE.name()))));
+    }
+
+    private void ensureReservationIndexes() {
+        var ops = mongoTemplate.indexOps(Reservation.class);
+        ops.createIndex(
+                new Index()
+                        .on("bookId", Sort.Direction.ASC)
+                        .on("status", Sort.Direction.ASC)
+                        .on("createdAt", Sort.Direction.ASC)
+                        .on("_id", Sort.Direction.ASC)
+                        .named("reservation_book_queue_idx"));
+        ops.createIndex(
+                new Index()
+                        .on("studentId", Sort.Direction.ASC)
+                        .on("status", Sort.Direction.ASC)
+                        .named("reservation_student_status_idx"));
+        ops.createIndex(
+                new Index()
+                        .on("studentId", Sort.Direction.ASC)
+                        .on("bookId", Sort.Direction.ASC)
+                        .unique()
+                        .named("reservation_active_unique_idx")
+                        .partial(
+                                PartialIndexFilter.of(
+                                        Criteria.where("status")
+                                                .in(
+                                                        ReservationStatus.WAITING.name(),
+                                                        ReservationStatus.READY.name()))));
     }
 }

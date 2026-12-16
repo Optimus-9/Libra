@@ -16,6 +16,7 @@ import com.libra.model.ShelfLocation;
 import com.libra.model.User;
 import com.libra.repository.BookRepository;
 import com.libra.repository.LoanRepository;
+import com.libra.repository.ReservationRepository;
 import com.libra.repository.UserRepository;
 import java.time.Clock;
 import java.time.Instant;
@@ -34,6 +35,7 @@ class AnalyticsServiceTest {
     private BookRepository bookRepository;
     private LoanRepository loanRepository;
     private UserRepository userRepository;
+    private ReservationRepository reservationRepository;
     private AnalyticsService analyticsService;
 
     @BeforeEach
@@ -41,9 +43,10 @@ class AnalyticsServiceTest {
         bookRepository = mock(BookRepository.class);
         loanRepository = mock(LoanRepository.class);
         userRepository = mock(UserRepository.class);
+        reservationRepository = mock(ReservationRepository.class);
         FineCalculator fineCalculator = new FineCalculator(Clock.fixed(NOW, KOLKATA));
         analyticsService = new AnalyticsService(
-                bookRepository, loanRepository, userRepository, fineCalculator);
+                bookRepository, loanRepository, userRepository, reservationRepository, fineCalculator);
     }
 
     @Test

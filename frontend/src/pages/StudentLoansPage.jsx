@@ -198,6 +198,11 @@ export default function StudentLoansPage() {
                   </TableCell>
                   <TableCell className="font-mono text-xs text-[#202622] tabular-nums">
                     {formatIsoDate(loan.dueDate)}
+                    {loan.renewalCount > 0 && (
+                      <span className="block text-[11px] text-[#5A625D]">
+                        Renewed ({loan.renewalCount}/1)
+                      </span>
+                    )}
                   </TableCell>
                   <TableCell className="font-mono text-xs text-[#5A625D] tabular-nums">
                     {formatIsoDate(loan.returnDate)}

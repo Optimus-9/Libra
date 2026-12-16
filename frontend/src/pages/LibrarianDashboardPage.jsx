@@ -246,6 +246,15 @@ export default function LibrarianDashboardPage() {
                       </p>
                     </Link>
                     <Link
+                      to="/admin/reservations"
+                      className="block rounded-lg border border-[#E3E1D9] bg-[#F7F6F2] p-3 transition-colors hover:border-[#263F35]"
+                    >
+                      <p className="font-semibold text-[#202622]">Reservations &amp; Holds</p>
+                      <p className="mt-0.5">
+                        Review FIFO waiting queues and issue READY copies held at the desk.
+                      </p>
+                    </Link>
+                    <Link
                       to="/admin/books"
                       className="block rounded-lg border border-[#E3E1D9] bg-[#F7F6F2] p-3 transition-colors hover:border-[#263F35]"
                     >
