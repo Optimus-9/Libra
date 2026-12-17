@@ -1,5 +1,8 @@
 # Libra — Smart Library Management System
 
+> **Live Website:** **[https://libra-11dt.onrender.com](https://libra-11dt.onrender.com)**  
+> *(Hosted on Render's Free Tier — after 15 minutes of inactivity the service spins down, so an initial request may take ~30–60 seconds to wake.)*
+
 **Libra** is a full-stack Smart Library Management System built as an Object-Oriented Programming in Java project. Every business rule, domain invariant, authentication check, atomic circulation workflow, overdue fine policy, explainable recommendation engine, typo-tolerant search matcher, and analytics aggregation runs authoritatively in **Java 21 / Spring Boot 4.1.3** backed by **MongoDB Atlas**. The **React 19 + Vite + Tailwind CSS v4** frontend is strictly a presentation layer that communicates exclusively with `/api` endpoints over session cookies and CSRF tokens.
 
 ---
@@ -378,7 +381,7 @@ See **[`docs/DEMO.md`](docs/DEMO.md)** for the full step-by-step evaluation walk
 | **Live API & Security (`libra_db`)** | Live Spring Boot + Atlas verification | **PASS** — health/DB probes, CSRF, `401`/`403`/`404` JSON errors, `429 RATE_LIMITED` + expiry recovery, zero `passwordHash` leakage, fuzzy search, recommendations, analytics reconciliation |
 | **Browser Responsive & Theme Verification** | Headless Chrome CDP (`1440×900` desktop & `375×812` mobile, light & dark modes) across `libra_db` and `libra_test` modal workflows | **PASS** — zero console errors, zero JS exceptions, zero horizontal overflow |
 | **Single-JAR Production Packaging (`default` & `prod`)** | React assets embedded in `BOOT-INF/classes/static/`; executed on `:8080` & `:18090` (`X-Forwarded-Proto: https`) | **PASS** — static assets, `/favicon.svg`, `/api/**`, HashRouter refresh, and `prod` `Secure; HttpOnly; SameSite=Lax` cookies verified |
-| **Local Docker Build / Actual Java 21 Runtime / Hosted HTTPS** | Workstation has JDK `26.0.2` and no local Docker CLI; public deployment not executed | **SKIPPED / PENDING DEPLOYMENT** — compiled to Java 21 bytecode (`major version: 65`); Docker `eclipse-temurin:21-jre` container build & hosted HTTPS proxy check run at deployment time |
+| **Cloud Docker Build, Java 21 Runtime & Hosted HTTPS** | Render Free Web Service (Singapore) running `eclipse-temurin:21-jre` (Java `21.0.13.1`), `prod` profile behind HTTPS proxy | **PASS** — 75/75 backend tests passed during Docker build; `/api/health`, `/api/health/db`, `Secure; HttpOnly; SameSite=Lax` cookies, CSRF, desktop/mobile UI, and `401`/`403` guards verified at [https://libra-11dt.onrender.com](https://libra-11dt.onrender.com) |
 
 See **[`docs/TESTING.md`](docs/TESTING.md)** for complete test details.
 
@@ -424,6 +427,7 @@ Copy-Item -Path ..\frontend\dist\* -Destination $staticDir -Recurse -Force
 ## 15. Known Limitations
 
 - Single-JVM `ReentrantLock` serialization (`CirculationCoordinator`) and in-memory `HttpSession` / `LoginRateLimiter` maps assume a single backend container instance; multi-instance horizontal scaling would require distributed locks, sessions, and rate counters (e.g., Redis).
+- **Free-Tier Hosting Cold Starts**: On Render's Free Web Service (`512 MB` RAM, shared CPU), the container spins down after 15 minutes of inactivity. The next request incurs a ~30–60 second cold start, clears in-memory sessions and login rate-limit windows, and pauses background `@Scheduled` hold-expiry sweeps while asleep (on-demand hold expiration still reconciles active reservations when traffic resumes).
 - Reading Insights records returned library loans (`completedThisYear`) rather than self-reported page-level reading progress.
 - Notifications are derived dynamically inside the web workspace (`GET /api/notifications/me`) without external email, SMS, or push delivery.
 - Book reservation fulfillment occurs physically via librarian checkout at the desk, after which `READY` holds transition to `FULFILLED` or expire automatically after 48 hours.
