@@ -310,3 +310,10 @@ curl -b cookies.txt -s http://localhost:8080/api/auth/me
   ]
 }
 ```
+
+---
+
+## 8. Live Verification Notes (2026-12-17)
+
+- Verified against live Spring Boot + MongoDB Atlas (`libra_db` and isolated `libra_test`) across `default` and `prod` single-JAR modes and Vite dev proxy (`http://localhost:5173/api`).
+- Confirmed absence of `passwordHash` and secret fields across `/api/auth/me`, `/api/students`, `/api/loans`, and `/api/books`, bounded `[1..100]` validation on `PATCH /api/students/me/preferences`, `403` isolation across roles and student resources, `404 NOT_FOUND` JSON error formatting, `429 RATE_LIMITED` + `Retry-After` expiry recovery, and `Secure; HttpOnly; SameSite=Lax` session cookies under `prod` with `X-Forwarded-Proto: https`.

@@ -109,7 +109,7 @@ classDiagram
 
 Domain entities (`Book`, `Loan`, `Reservation`, `User`, `ShelfLocation`) keep fields `private`, omit arbitrary public setters, copy mutable collections defensively, and permit state changes exclusively through named domain behavior methods that enforce invariants before mutating state.
 
-**Real Code Excerpt — [`Book.java`](backend/src/main/java/com/libra/model/Book.java#L140-L187):**
+**Real Code Excerpt — [`Book.java`](../backend/src/main/java/com/libra/model/Book.java#L140-L187):**
 ```java
 public void adjustStock(int newTotalCopies, int allocatedCopies, Instant now) {
     if (newTotalCopies < 0 || newTotalCopies > MAX_TOTAL_COPIES) {
@@ -139,7 +139,7 @@ public void checkoutCopy(Instant now) {
 }
 ```
 
-**Real Code Excerpt — [`Loan.java`](backend/src/main/java/com/libra/model/Loan.java#L105-L162):**
+**Real Code Excerpt — [`Loan.java`](../backend/src/main/java/com/libra/model/Loan.java#L105-L162):**
 - `markReturned(LocalDate, long, String)` rejects non-active loans (`LOAN_ALREADY_RETURNED`), negative fines, and return dates earlier than `issueDate`, and atomically initializes `fineSettled = (assessedFinePaise == 0L)`.
 - `renew(LocalDate)` rejects returned loans, renewals exceeding `MAX_RENEWALS = 1`, and overdue loans (`LOAN_OVERDUE`), extending `dueDate` by `RENEWAL_DAYS = 7`.
 - `Book.getTags()` and `LibraryMember.getPreferredCategories()` return immutable defensive copies (`List.copyOf(...)` / `Collections.unmodifiableList(...)`) so external callers cannot bypass domain rules.
@@ -147,16 +147,16 @@ public void checkoutCopy(Instant now) {
 ### Pillar 2: Abstraction
 
 Contracts decouple callers from specific implementations:
-1. **`LibraryMember`** ([`LibraryMember.java`](backend/src/main/java/com/libra/model/LibraryMember.java)) declares abstract role capabilities (`getRole()`, `canBorrow()`, `getMaxActiveLoans()`, `canManageInventory()`) without exposing Mongo persistence concerns.
-2. **`RecommendationStrategy`** ([`RecommendationStrategy.java`](backend/src/main/java/com/libra/recommendation/RecommendationStrategy.java)) defines one pure contract (`List<Recommendation> recommend(RecommendationContext context)`).
-3. **`DatabaseHealthProbe`** ([`DatabaseHealthProbe.java`](backend/src/main/java/com/libra/service/DatabaseHealthProbe.java)) abstracts Mongo connectivity probing cleanly from `HealthController` so controller slice tests mock the interface rather than database drivers.
+1. **`LibraryMember`** ([`LibraryMember.java`](../backend/src/main/java/com/libra/model/LibraryMember.java)) declares abstract role capabilities (`getRole()`, `canBorrow()`, `getMaxActiveLoans()`, `canManageInventory()`) without exposing Mongo persistence concerns.
+2. **`RecommendationStrategy`** ([`RecommendationStrategy.java`](../backend/src/main/java/com/libra/recommendation/RecommendationStrategy.java)) defines one pure contract (`List<Recommendation> recommend(RecommendationContext context)`).
+3. **`DatabaseHealthProbe`** ([`DatabaseHealthProbe.java`](../backend/src/main/java/com/libra/service/DatabaseHealthProbe.java)) abstracts Mongo connectivity probing cleanly from `HealthController` so controller slice tests mock the interface rather than database drivers.
 4. **Spring Data Repositories** (`UserRepository`, `BookRepository`, `LoanRepository`, `ReservationRepository`) extend `MongoRepository<T, String>` behind clear interface boundaries.
 
 ### Pillar 3: Inheritance
 
 MongoDB stores a flat `users` document (`User`) with a `Role` enum (`STUDENT` / `LIBRARIAN`) to avoid brittle polymorphic serialization issues, while `User.toDomainMember()` instantiates the proper `LibraryMember` subclass (`Student` or `Librarian`) whenever business logic checks permissions or eligibility.
 
-**Real Code Excerpt — [`LibraryMember.java`](backend/src/main/java/com/libra/model/LibraryMember.java#L10-L43), [`Student.java`](backend/src/main/java/com/libra/model/Student.java#L8-L45), [`Librarian.java`](backend/src/main/java/com/libra/model/Librarian.java#L8-L32):**
+**Real Code Excerpt — [`LibraryMember.java`](../backend/src/main/java/com/libra/model/LibraryMember.java#L10-L43), [`Student.java`](../backend/src/main/java/com/libra/model/Student.java#L8-L45), [`Librarian.java`](../backend/src/main/java/com/libra/model/Librarian.java#L8-L32):**
 ```java
 public abstract class LibraryMember {
     public abstract Role getRole();
@@ -193,9 +193,9 @@ In `LoanTransactionService` (`issueBook`, `requireActiveLibrarian`) and `Reserva
 1. **Runtime Polymorphism (Strategy Pattern)**: `RecommendationService` selects a `RecommendationStrategy` implementation at runtime via `selectStrategy(context)` (`PersonalizedRecommendation` when the student has prior loans or explicit `preferredCategories`, `PopularBookRecommendation` for true cold starts) and calls `strategy.recommend(context)` through the common interface.
 2. **Runtime Polymorphism (Domain Subtypes)**: `student.canBorrow()` evaluates `isActive()`, whereas `librarian.canBorrow()` always returns `false`; conversely `librarian.canManageInventory()` checks `isActive()`, whereas `student.canManageInventory()` returns `false`.
 3. **Compile-Time Method Overloading**:
-   - [`SearchService.java`](backend/src/main/java/com/libra/search/SearchService.java#L29-L39): `search(List<Book>, String)` delegates cleanly to `search(List<Book>, String, int maxResults)`.
-   - [`RecommendationService.java`](backend/src/main/java/com/libra/service/RecommendationService.java#L46-L51): `recommendForStudent(String studentId)` delegates to `recommendForStudent(String studentId, int limit)`.
-   - [`AnalyticsResponse.java`](backend/src/main/java/com/libra/dto/AnalyticsResponse.java): Retains a 15-argument convenience constructor delegating with `heldCopies = 0L` alongside the canonical 16-argument constructor for backwards compatibility.
+   - [`SearchService.java`](../backend/src/main/java/com/libra/search/SearchService.java#L29-L39): `search(List<Book>, String)` delegates cleanly to `search(List<Book>, String, int maxResults)`.
+   - [`RecommendationService.java`](../backend/src/main/java/com/libra/service/RecommendationService.java#L46-L51): `recommendForStudent(String studentId)` delegates to `recommendForStudent(String studentId, int limit)`.
+   - [`AnalyticsResponse.java`](../backend/src/main/java/com/libra/dto/AnalyticsResponse.java): Retains a 15-argument convenience constructor delegating with `heldCopies = 0L` alongside the canonical 16-argument constructor for backwards compatibility.
 
 ---
 
@@ -213,6 +213,6 @@ In `LoanTransactionService` (`issueBook`, `requireActiveLibrarian`) and `Reserva
 - **Typed Domain Exception Hierarchy**:
   - Base abstract `LibraException` (`RuntimeException`) carrying HTTP `HttpStatus`, stable `code`, message, and optional `fieldErrors` map.
   - Subclasses: `ValidationException` (`400`), `ForbiddenException` (`403`), `ResourceNotFoundException` (`404`), `ConflictException` (`409`), `DatabaseUnavailableException` (`503`).
-  - [`GlobalExceptionHandler.java`](backend/src/main/java/com/libra/exception/GlobalExceptionHandler.java) (`@RestControllerAdvice`) maps every domain exception, validation failure, `DuplicateKeyException`, `AccessDeniedException`, `DataAccessResourceFailureException`, and `NoResourceFoundException` to consistent `ErrorResponse` JSON without leaking stack traces.
+  - [`GlobalExceptionHandler.java`](../backend/src/main/java/com/libra/exception/GlobalExceptionHandler.java) (`@RestControllerAdvice`) maps every domain exception, validation failure, `DuplicateKeyException`, `AccessDeniedException`, `DataAccessResourceFailureException`, and `NoResourceFoundException` to consistent `ErrorResponse` JSON without leaking stack traces.
 - **Constructor Dependency Injection**:
   - All Spring services, controllers, components, and runners (`DemoDataInitializer`, `DemoPasswordResetRunner`, `MongoIndexInitializer`) use explicit constructor injection — zero `@Autowired` field injection.

@@ -67,7 +67,7 @@ libra/
 - Authorized MongoDB Atlas `MONGODB_URI` for live database execution (unit and MockMvc suites run offline without Atlas)
 
 ### 1. Environment Variables
-Copy variable names from [`.env.example`](.env.example) into your shell session (never commit `.env` or secrets):
+Copy variable names from [`.env.example`](./.env.example) into your shell session (never commit `.env` or secrets):
 
 ```powershell
 $env:MONGODB_URI = "mongodb+srv://<USER>:<URL_ENCODED_PASSWORD>@<CLUSTER>/libra_db?retryWrites=true&w=majority"
@@ -118,24 +118,24 @@ Run the single runnable JAR with `PORT=8080` and `MONGODB_URI` set (add `SPRING_
 
 ## Verification Status Summary
 
-- **Offline Java Verification (Verified)**: **75/75** unit and Spring MockMvc security/controller tests passing across **28** test suites (`BUILD SUCCESS`, `--release 21`, `major version: 65`).
-- **Frontend Verification (Verified)**: `eslint .` (`0` errors) and `vite build` clean; **104** static assets verified inside `BOOT-INF/classes/static/` in `libra-0.0.1-SNAPSHOT.jar`.
-- **Single-JAR Smoke Test (Verified Locally Without Atlas)**: Root `/`, `/index.html`, `/favicon.svg`, JS/CSS bundles return `200`, `/api/health` returns `200 UP`, `/api/health/db` returns `503 DATABASE_UNAVAILABLE`, unauthenticated `/api/nonexistent` returns `401 UNAUTHENTICATED` JSON, `prod` profile enforces `Secure; HttpOnly; SameSite=Lax` cookies and blocks `DemoPasswordResetRunner`.
-- **Docker CLI Local Build (Skipped — Unavailable)**: `Dockerfile` and `.dockerignore` are authored and reviewed; local `docker build` was not executed because Docker CLI is not installed on the current Windows machine.
-- **Live Atlas Integration & Browser E2E  (Pending / BLOCKED)**: Awaiting authorized `MONGODB_URI`, demo account credentials, and live HTTPS hosting provisioning. See [`docs/TESTING.md`](TESTING.md) and [`docs/.md`](.md).
+- **Backend Java Verification (Verified)**: **75/75** unit and Spring MockMvc security/controller tests passing across **28** test suites (`BUILD SUCCESS`, compiled with `--release 21`, `major version: 65`).
+- **Frontend Verification (Verified)**: `eslint .` (`0` errors, `0` warnings) and `vite build` clean (`2953` modules).
+- **Live Atlas Integration, Concurrency & Single-JAR Smoke (Verified)**: Live `libra_db` (`13` users, `45` books, `61` loans, `0` mismatches, `13` indexes) and isolated `libra_test` (`28/28` transaction/rollback/concurrency/expiry/fine checks) verified; `default` & `prod` single-JAR modes verified with `104` embedded static assets, same-origin auth, HashRouter refresh, and HTTPS `Secure` session cookies (`X-Forwarded-Proto: https`).
+- **Desktop & Mobile Browser Verification (Verified)**: Isolated headless Chrome CDP checks at `1440×900` and `375×812` across light and dark modes (zero console errors, Recharts charts, search, recommendations, circulation & modal CRUD).
+- **Docker CLI Local Build (Skipped — Unavailable)**: `Dockerfile` and `.dockerignore` are retained for container deployment; `docker build` was skipped locally because Docker CLI is unavailable on this Windows workstation (container runtime & real HTTPS hosting checks remain for deployment). See [`docs/TESTING.md`](./docs/TESTING.md).
 
 ---
 
 ## Key Documentation Index
 
-- [`docs/OOP.md`](OOP.md) — Java OOP pillars, Strategy pattern, domain encapsulation, and code proof
-- [`docs/ARCHITECTURE.md`](ARCHITECTURE.md) — System layers, MongoDB collections/indexes, security & transactions
-- [`docs/UML.md`](UML.md) — Mermaid class, use-case, sequence, architecture, and reservation state diagrams
-- [`docs/API.md`](API.md) — Complete REST contracts, DTO examples, and error codes
-- [`docs/DEMO.md`](DEMO.md) — Student and librarian evaluation walkthroughs
-- [`docs/TESTING.md`](TESTING.md) — Actual test runs and remaining live Atlas/browser checklist
-- [`docs/VIVA_GUIDE.md`](VIVA_GUIDE.md) — 32 academic viva questions with exact answers + 5-minute demo script
-- [`docs/DEPLOYMENT.md`](DEPLOYMENT.md) — Docker, single-JAR, MongoDB Atlas, HTTPS, health probes, and rollback
+- [`docs/OOP.md`](./docs/OOP.md) — Java OOP pillars, Strategy pattern, domain encapsulation, and code proof
+- [`docs/ARCHITECTURE.md`](./docs/ARCHITECTURE.md) — System layers, MongoDB collections/indexes, security & transactions
+- [`docs/UML.md`](./docs/UML.md) — Mermaid class, use-case, sequence, architecture, and reservation state diagrams
+- [`docs/API.md`](./docs/API.md) — Complete REST contracts, DTO examples, and error codes
+- [`docs/DEMO.md`](./docs/DEMO.md) — Student and librarian evaluation walkthroughs
+- [`docs/TESTING.md`](./docs/TESTING.md) — Actual test runs and remaining live Atlas/browser checklist
+- [`docs/VIVA_GUIDE.md`](./docs/VIVA_GUIDE.md) — 32 academic viva questions with exact answers + 5-minute demo script
+- [`docs/DEPLOYMENT.md`](./docs/DEPLOYMENT.md) — Docker, single-JAR, MongoDB Atlas, HTTPS, health probes, and rollback
 
 ---
 

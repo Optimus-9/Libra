@@ -4,7 +4,7 @@
 
 1. **0:00–0:45 — Problem Statement & Tech Architecture**:
    - Introduce Libra as a Java 21 / Spring Boot 4.1.3 / MongoDB Atlas / React 19 library system where React handles UI only and all business rules, security, circulation transactions, search, recommendations, and analytics live in Java (`com.libra.*`).
-   - Show the high-level architecture diagram in [`docs/UML.md`](UML.md) and production single-JAR packaging.
+   - Show the high-level architecture diagram in [`docs/UML.md`](./UML.md) and production single-JAR packaging.
 2. **0:45–1:45 — Object-Oriented Design Proof (`docs/OOP.md`)**:
    - Explain why `User` is persisted as a flat Mongo document while `toDomainMember()` instantiates `Student` or `Librarian` subclasses extending abstract `LibraryMember`.
    - Show encapsulation inside `Book` (`checkoutCopy`, `adjustStock`, `ShelfLocation` composition) and `Loan` (`markReturned`, `renew`, `settleFine`), plus the Strategy pattern (`RecommendationStrategy`, `PersonalizedRecommendation`, `PopularBookRecommendation`).
