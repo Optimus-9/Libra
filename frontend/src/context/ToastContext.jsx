@@ -41,11 +41,11 @@ export function ToastProvider({ children }) {
             <div
               key={t.id}
               className={cn(
-                'pointer-events-auto flex items-start gap-3 rounded-lg border bg-white p-3.5 shadow-[0_8px_24px_-6px_rgba(32,38,34,0.14)]',
+                'libra-dialog-surface pointer-events-auto flex items-start gap-3 rounded-lg border bg-white p-3.5 shadow-[0_8px_24px_-6px_rgba(32,38,34,0.14)]',
                 t.variant === 'destructive'
                   ? 'border-[#B42318]/30 text-[#8E1C13]'
                   : t.variant === 'info'
-                    ? 'border-[#E3E1D9] text-[#202622]'
+                    ? 'border-[#CFCBC0] text-[#202622]'
                     : 'border-[#265B43]/30 text-[#1D4734]'
               )}
             >

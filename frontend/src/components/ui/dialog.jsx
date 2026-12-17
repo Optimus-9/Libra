@@ -1,17 +1,61 @@
-import { useEffect } from 'react';
+import { useEffect, useRef } from 'react';
 import { X } from 'lucide-react';
 import { cn } from '@/lib/utils';
 
+const FOCUSABLE_SELECTOR =
+  'button:not([disabled]), [href], input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
+
 function Dialog({ open, onClose, title, description, children, maxWidth = 'max-w-lg' }) {
+  const panelRef = useRef(null);
+  const previousFocusRef = useRef(null);
+
   useEffect(() => {
     if (!open) return undefined;
+    previousFocusRef.current =
+      document.activeElement instanceof HTMLElement ? document.activeElement : null;
+
+    const focusTimer = window.setTimeout(() => {
+      const panel = panelRef.current;
+      if (!panel) return;
+      if (panel.contains(document.activeElement)) return;
+      const firstInput = panel.querySelector(
+        'input:not([disabled]), select:not([disabled]), textarea:not([disabled])'
+      );
+      const firstFocusable = firstInput || panel.querySelector(FOCUSABLE_SELECTOR);
+      firstFocusable?.focus();
+    }, 10);
+
     const handleKey = (e) => {
       if (e.key === 'Escape') {
+        e.preventDefault();
         onClose?.();
+        return;
+      }
+      if (e.key === 'Tab' && panelRef.current) {
+        const focusables = Array.from(panelRef.current.querySelectorAll(FOCUSABLE_SELECTOR)).filter(
+          (el) => el.offsetParent !== null
+        );
+        if (focusables.length === 0) return;
+        const first = focusables[0];
+        const last = focusables[focusables.length - 1];
+        if (e.shiftKey && document.activeElement === first) {
+          e.preventDefault();
+          last.focus();
+        } else if (!e.shiftKey && document.activeElement === last) {
+          e.preventDefault();
+          first.focus();
+        }
       }
     };
+
     window.addEventListener('keydown', handleKey);
-    return () => window.removeEventListener('keydown', handleKey);
+    return () => {
+      window.clearTimeout(focusTimer);
+      window.removeEventListener('keydown', handleKey);
+      if (previousFocusRef.current && typeof previousFocusRef.current.focus === 'function') {
+        previousFocusRef.current.focus();
+      }
+    };
   }, [open, onClose]);
 
   if (!open) {
@@ -20,10 +64,11 @@ function Dialog({ open, onClose, title, description, children, maxWidth = 'max-w
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-[#202622]/40 p-4"
+      className="libra-backdrop fixed inset-0 z-50 flex items-center justify-center bg-[#202622]/45 p-4"
       role="dialog"
       aria-modal="true"
       aria-labelledby="libra-dialog-title"
+      aria-describedby={description ? 'libra-dialog-desc' : undefined}
       onClick={(e) => {
         if (e.target === e.currentTarget) {
           onClose?.();
@@ -31,8 +76,9 @@ function Dialog({ open, onClose, title, description, children, maxWidth = 'max-w
       }}
     >
       <div
+        ref={panelRef}
         className={cn(
-          'max-h-[90vh] w-full overflow-y-auto rounded-[10px] border border-[#E3E1D9] bg-white p-6 text-[#202622] shadow-[0_12px_32px_-8px_rgba(32,38,34,0.16)]',
+          'libra-dialog-surface max-h-[90vh] w-full overflow-y-auto rounded-[10px] border border-[#E3E1D9] bg-white p-6 text-[#202622] shadow-[0_12px_32px_-8px_rgba(32,38,34,0.18)]',
           maxWidth
         )}
       >
@@ -42,7 +88,9 @@ function Dialog({ open, onClose, title, description, children, maxWidth = 'max-w
               {title}
             </h2>
             {description && (
-              <p className="mt-1 text-xs leading-relaxed text-[#5A625D]">{description}</p>
+              <p id="libra-dialog-desc" className="mt-1 text-xs leading-relaxed text-[#5A625D]">
+                {description}
+              </p>
             )}
           </div>
           <button

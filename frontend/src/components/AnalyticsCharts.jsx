@@ -19,19 +19,19 @@ function formatShortIsoDate(isoDate) {
 function getChartPalette(isDark) {
   return isDark
     ? {
-        grid: '#2C3731',
-        axis: '#2C3731',
-        tick: '#A4AEA8',
-        primaryBar: '#4F8A72',
-        accentBar: '#C9A16B',
+        grid: '#333734',
+        axis: '#4D534F',
+        tick: '#B5BBB7',
+        primaryBar: '#5AA483',
+        accentBar: '#D9AF71',
         tooltipStyle: {
-          backgroundColor: '#1A211D',
-          borderColor: '#2C3731',
+          backgroundColor: '#242725',
+          borderColor: '#4D534F',
           borderRadius: '8px',
-          color: '#EAECE8',
+          color: '#EDEFEA',
           fontSize: '12px',
         },
-        itemStyle: { color: '#EAECE8' },
+        itemStyle: { color: '#EDEFEA' },
       }
     : {
         grid: '#E3E1D9',
