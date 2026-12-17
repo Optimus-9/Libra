@@ -3,6 +3,7 @@ package com.libra.service;
 import com.libra.dto.AdjustStockRequest;
 import com.libra.dto.BookResponse;
 import com.libra.dto.BookSearchResult;
+import com.libra.dto.CatalogueSummaryResponse;
 import com.libra.dto.CreateBookRequest;
 import com.libra.dto.PageResponse;
 import com.libra.dto.UpdateBookRequest;
@@ -10,8 +11,12 @@ import com.libra.exception.ConflictException;
 import com.libra.exception.ResourceNotFoundException;
 import com.libra.exception.ValidationException;
 import com.libra.model.Book;
+import com.libra.model.Reservation;
+import com.libra.model.ReservationStatus;
 import com.libra.model.Role;
 import com.libra.model.ShelfLocation;
+import java.util.HashSet;
+import java.util.Set;
 import com.libra.repository.BookRepository;
 import com.libra.search.SearchMatch;
 import com.libra.search.SearchService;
@@ -121,6 +126,46 @@ public class BookService {
                 .distinct()
                 .sorted(String.CASE_INSENSITIVE_ORDER)
                 .toList();
+    }
+
+    public CatalogueSummaryResponse getCatalogueSummary(Role callerRole) {
+        circulationCoordinator.reconcileExpiredReservationsIfAny();
+        List<Book> allBooks = mongoTemplate.find(new Query(), Book.class);
+
+        long activeTitles = 0;
+        long archivedTitles = 0;
+        long totalCopies = 0;
+        long availableCopies = 0;
+        Set<String> activeBookIds = new HashSet<>();
+
+        for (Book book : allBooks) {
+            if (book.isArchived()) {
+                archivedTitles++;
+            } else {
+                activeTitles++;
+                totalCopies += book.getTotalCopies();
+                availableCopies += book.getAvailableCopies();
+                if (book.getId() != null) {
+                    activeBookIds.add(book.getId());
+                }
+            }
+        }
+
+        List<Reservation> readyReservations = mongoTemplate.find(
+                Query.query(Criteria.where("status").is(ReservationStatus.READY)),
+                Reservation.class);
+        long heldForCollectionCopies = readyReservations.stream()
+                .filter(res -> res.getBookId() != null && activeBookIds.contains(res.getBookId()))
+                .count();
+        long onLoanCopies = Math.max(0L, totalCopies - availableCopies - heldForCollectionCopies);
+
+        return new CatalogueSummaryResponse(
+                activeTitles,
+                callerRole == Role.LIBRARIAN ? archivedTitles : null,
+                totalCopies,
+                availableCopies,
+                onLoanCopies,
+                heldForCollectionCopies);
     }
 
     public BookResponse getBookById(String id, Role callerRole) {

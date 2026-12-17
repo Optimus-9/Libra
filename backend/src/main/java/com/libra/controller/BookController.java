@@ -3,6 +3,7 @@ package com.libra.controller;
 import com.libra.dto.AdjustStockRequest;
 import com.libra.dto.BookResponse;
 import com.libra.dto.BookSearchResult;
+import com.libra.dto.CatalogueSummaryResponse;
 import com.libra.dto.CreateBookRequest;
 import com.libra.dto.PageResponse;
 import com.libra.dto.UpdateBookRequest;
@@ -62,6 +63,12 @@ public class BookController {
     @GetMapping("/categories")
     public ResponseEntity<List<String>> listCategories() {
         return ResponseEntity.ok(bookService.listCategories());
+    }
+
+    @GetMapping("/summary")
+    public ResponseEntity<CatalogueSummaryResponse> catalogueSummary(
+            @AuthenticationPrincipal LibraUserPrincipal principal) {
+        return ResponseEntity.ok(bookService.getCatalogueSummary(principal.getRole()));
     }
 
     @GetMapping("/{id}")

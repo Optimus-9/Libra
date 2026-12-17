@@ -14,6 +14,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 import com.libra.dto.BookResponse;
 import com.libra.dto.BookSearchResult;
+import com.libra.dto.CatalogueSummaryResponse;
 import com.libra.dto.PageResponse;
 import com.libra.model.Role;
 import com.libra.model.User;
@@ -169,5 +170,30 @@ class BookControllerTest {
                         .with(user(principal(Role.LIBRARIAN)))
                         .with(csrf()))
                 .andExpect(status().isNoContent());
+    }
+
+    @Test
+    void catalogueSummaryAllowsStudentsAndLibrariansAndRejectsUnauthenticated() throws Exception {
+        when(bookService.getCatalogueSummary(Role.STUDENT))
+                .thenReturn(new CatalogueSummaryResponse(44L, null, 150L, 120L, 25L, 5L));
+        when(bookService.getCatalogueSummary(Role.LIBRARIAN))
+                .thenReturn(new CatalogueSummaryResponse(44L, 2L, 150L, 120L, 25L, 5L));
+
+        mockMvc.perform(get("/api/books/summary"))
+                .andExpect(status().isUnauthorized())
+                .andExpect(jsonPath("$.code").value("UNAUTHENTICATED"));
+
+        mockMvc.perform(get("/api/books/summary").with(user(principal(Role.STUDENT))))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.activeTitles").value(44))
+                .andExpect(jsonPath("$.archivedTitles").doesNotExist())
+                .andExpect(jsonPath("$.availableCopies").value(120))
+                .andExpect(jsonPath("$.onLoanCopies").value(25))
+                .andExpect(jsonPath("$.heldForCollectionCopies").value(5));
+
+        mockMvc.perform(get("/api/books/summary").with(user(principal(Role.LIBRARIAN))))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.activeTitles").value(44))
+                .andExpect(jsonPath("$.archivedTitles").value(2));
     }
 }

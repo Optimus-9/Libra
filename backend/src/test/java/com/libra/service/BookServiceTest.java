@@ -11,6 +11,7 @@ import static org.mockito.Mockito.when;
 import com.libra.dto.AdjustStockRequest;
 import com.libra.dto.BookResponse;
 import com.libra.dto.BookSearchResult;
+import com.libra.dto.CatalogueSummaryResponse;
 import com.libra.dto.CreateBookRequest;
 import com.libra.dto.PageResponse;
 import com.libra.exception.ConflictException;
@@ -18,6 +19,8 @@ import com.libra.exception.ResourceNotFoundException;
 import com.libra.exception.ValidationException;
 import com.libra.model.Book;
 import com.libra.model.LoanStatus;
+import com.libra.model.Reservation;
+import com.libra.model.ReservationStatus;
 import com.libra.model.Role;
 import com.libra.model.ShelfLocation;
 import com.libra.repository.BookRepository;
@@ -271,5 +274,60 @@ class BookServiceTest {
         assertEquals(1, pageTwo.items().size());
         assertEquals("book-2", pageTwo.items().get(0).book().id());
         assertEquals("FUZZY", pageTwo.items().get(0).matchType());
+    }
+
+    @Test
+    void catalogueSummaryDistinguishesCountsAndOmitsArchivedCountForStudents() {
+        Book activeBook = new Book(
+                "book-1",
+                "Effective Java",
+                "Joshua Bloch",
+                null,
+                "Programming",
+                List.of("java"),
+                "Essential Java patterns.",
+                null,
+                new ShelfLocation("1", "PR-01", "A"),
+                5,
+                2,
+                false,
+                NOW,
+                NOW);
+        Book archivedBook = new Book(
+                "book-2",
+                "Retired Guide",
+                "Author",
+                null,
+                "History",
+                List.of(),
+                "Archived copy.",
+                null,
+                new ShelfLocation("2", "HS-01", "B"),
+                3,
+                3,
+                true,
+                NOW,
+                NOW);
+        Reservation readyHold = Reservation.createWaiting(
+                "res-1", "stu-1", "book-1", NOW);
+        readyHold.markReady(NOW.plusSeconds(48 * 3600L), NOW);
+
+        when(mongoTemplate.find(any(Query.class), eq(Book.class)))
+                .thenReturn(List.of(activeBook, archivedBook));
+        when(mongoTemplate.find(any(Query.class), eq(Reservation.class)))
+                .thenReturn(List.of(readyHold));
+
+        CatalogueSummaryResponse studentSummary = bookService.getCatalogueSummary(Role.STUDENT);
+        assertEquals(1L, studentSummary.activeTitles());
+        assertNull(studentSummary.archivedTitles());
+        assertEquals(5L, studentSummary.totalCopies());
+        assertEquals(2L, studentSummary.availableCopies());
+        assertEquals(1L, studentSummary.heldForCollectionCopies());
+        assertEquals(2L, studentSummary.onLoanCopies());
+
+        CatalogueSummaryResponse librarianSummary = bookService.getCatalogueSummary(Role.LIBRARIAN);
+        assertEquals(1L, librarianSummary.activeTitles());
+        assertEquals(1L, librarianSummary.archivedTitles());
+        assertEquals(5L, librarianSummary.totalCopies());
     }
 }

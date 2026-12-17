@@ -97,6 +97,7 @@ curl -b cookies.txt -s http://localhost:8080/api/auth/me
 |---|---|---|---|
 | `GET` | `/api/books` | `STUDENT`, `LIBRARIAN` | Query: `q`, `category`, `availableOnly`, `includeArchived` (librarian only), `page`, `size`, `sort=title\|newest\|relevance` -> `PageResponse<BookSearchResult>` |
 | `GET` | `/api/books/categories` | `STUDENT`, `LIBRARIAN` | `200` `string[]` of distinct active categories |
+| `GET` | `/api/books/summary` | `STUDENT`, `LIBRARIAN` | `200` `CatalogueSummaryResponse` (`activeTitles`, `archivedTitles` for librarian or `null` for student, `totalCopies`, `availableCopies`, `onLoanCopies`, `heldForCollectionCopies`) |
 | `GET` | `/api/books/{id}` | `STUDENT`, `LIBRARIAN` | `200` `BookResponse` (archived titles return `404` for students) |
 | `POST` | `/api/books` | `LIBRARIAN` + CSRF | `CreateBookRequest` -> `201` `BookResponse` |
 | `PUT` | `/api/books/{id}` | `LIBRARIAN` + CSRF | `UpdateBookRequest` (metadata only) -> `200` `BookResponse` |
