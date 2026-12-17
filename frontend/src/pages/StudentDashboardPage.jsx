@@ -8,9 +8,11 @@ import {
   ClipboardList,
   Clock,
   Coins,
+  Compass,
   HelpCircle,
   MapPin,
   Sparkles,
+  X,
 } from 'lucide-react';
 import {
   fetchBookCategories,
@@ -38,6 +40,13 @@ export default function StudentDashboardPage() {
   const [error, setError] = useState('');
   const [recommendations, setRecommendations] = useState([]);
   const [showWhyGuide, setShowWhyGuide] = useState(false);
+  const [showWorkflowGuide, setShowWorkflowGuide] = useState(() => {
+    try {
+      return window.localStorage.getItem('libra-hide-borrowing-guide') !== '1';
+    } catch {
+      return true;
+    }
+  });
   const [categories, setCategories] = useState([]);
   const [activeLoans, setActiveLoans] = useState([]);
   const [summary, setSummary] = useState({
@@ -84,32 +93,96 @@ export default function StudentDashboardPage() {
     setReloadKey((k) => k + 1);
   }
 
+  function handleToggleWorkflowGuide(visible) {
+    setShowWorkflowGuide(visible);
+    try {
+      if (visible) {
+        window.localStorage.removeItem('libra-hide-borrowing-guide');
+      } else {
+        window.localStorage.setItem('libra-hide-borrowing-guide', '1');
+      }
+    } catch {
+      // Ignore storage failures cleanly.
+    }
+  }
+
   const totalPendingFine = (summary.currentFinePaise || 0) + (summary.unsettledFinePaise || 0);
 
   return (
     <AppShell>
       <div className="space-y-8">
         <PageHeader
-          eyebrow="Student Workspace"
+          eyebrow="Home"
           title={`Welcome, ${user?.name || 'Reader'}`}
           description="Monitor your active loans, upcoming due dates, and explore personalized book recommendations currently on the shelf."
           actions={
             <>
+              {!showWorkflowGuide && (
+                <Button variant="ghost" size="sm" onClick={() => handleToggleWorkflowGuide(true)}>
+                  <HelpCircle className="h-4 w-4 text-[#B68D57]" />
+                  How borrowing works
+                </Button>
+              )}
               <Link to="/app/my-loans">
                 <Button variant="outline">
                   <ClipboardList className="h-4 w-4" />
-                  My Loans
+                  My loans
                 </Button>
               </Link>
               <Link to="/app/books">
                 <Button>
-                  Browse Catalogue
+                  Find books
                   <ArrowRight className="h-4 w-4" />
                 </Button>
               </Link>
             </>
           }
         />
+
+        {showWorkflowGuide && (
+          <div className="rounded-[10px] border border-[#E3E1D9] bg-white p-4 shadow-[0_1px_2px_rgba(32,38,34,0.04)]">
+            <div className="flex items-start justify-between gap-3">
+              <div className="flex items-start gap-2.5">
+                <Compass className="mt-0.5 h-4 w-4 shrink-0 text-[#263F35]" />
+                <div className="space-y-1.5 text-xs leading-relaxed text-[#5A625D]">
+                  <p className="font-semibold text-[#202622]">How borrowing works in Libra</p>
+                  <p>
+                    <strong className="text-[#202622]">Available books:</strong> Find a book in{' '}
+                    <Link to="/app/books" className="font-medium text-[#263F35] hover:underline">
+                      Find books
+                    </Link>{' '}
+                    → check free copies and shelf coordinates → visit the library desk to borrow it
+                    → track its due date in{' '}
+                    <Link to="/app/my-loans" className="font-medium text-[#263F35] hover:underline">
+                      My loans
+                    </Link>
+                    .
+                  </p>
+                  <p>
+                    <strong className="text-[#202622]">Out-of-stock books:</strong> Join the queue →
+                    check status in{' '}
+                    <Link
+                      to="/app/my-reservations"
+                      className="font-medium text-[#263F35] hover:underline"
+                    >
+                      My reservations
+                    </Link>{' '}
+                    → collect at the desk within 48 hours once{' '}
+                    <strong className="text-[#202622]">Ready to collect</strong>.
+                  </p>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => handleToggleWorkflowGuide(false)}
+                aria-label="Hide borrowing guide"
+                className="rounded-md p-1 text-[#5A625D] hover:bg-[#F0EFE9] hover:text-[#202622] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#263F35]"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+          </div>
+        )}
 
         <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
           <StatCard
@@ -224,7 +297,7 @@ export default function StudentDashboardPage() {
             </div>
             {user?.studentCode && (
               <p className="mt-4 border-t border-[#E3E1D9] pt-3 font-mono text-[11px] text-[#5A625D]">
-                {user.studentCode} · {user.department || 'Academic Member'}
+                Student ID: {user.studentCode} · {user.department || 'Academic Member'}
               </p>
             )}
           </div>
@@ -286,7 +359,7 @@ export default function StudentDashboardPage() {
           ) : recommendations.length === 0 ? (
             <EmptyState
               title="No unread recommendations available"
-              description="All currently available volumes have already been borrowed or no copies are on shelf right now."
+              description="All currently available titles have already been borrowed or no copies are on the shelf right now."
               actionLabel="Browse full catalogue"
               onAction={() => navigate('/app/books')}
             />

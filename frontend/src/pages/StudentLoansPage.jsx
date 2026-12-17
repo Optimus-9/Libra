@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
-import { Link } from 'react-router-dom';
-import { AlertTriangle, BookCheck, Clock, Coins, Library } from 'lucide-react';
+import { Link, useNavigate } from 'react-router-dom';
+import { AlertTriangle, BookCheck, Clock, Coins, Info, Library } from 'lucide-react';
 import { fetchMyLoans, fetchStudentDashboard, normalizeApiError } from '@/api/client';
 import { formatCurrencyPaise, formatIsoDate } from '@/lib/formatters';
 import { AppShell } from '@/components/AppShell';
@@ -27,6 +27,7 @@ const TABS = [
 ];
 
 export default function StudentLoansPage() {
+  const navigate = useNavigate();
   const [tab, setTab] = useState('ALL');
   const [loans, setLoans] = useState([]);
   const [summary, setSummary] = useState({
@@ -83,18 +84,28 @@ export default function StudentLoansPage() {
     <AppShell>
       <div className="space-y-6">
         <PageHeader
-          eyebrow="Borrowing Record"
+          eyebrow="My Loans"
           title="My Loans &amp; Borrowing History"
-          description="Track active checkouts, upcoming due dates, completed returns, and assessed late fines (₹5 per overdue day)."
+          description="Track active checkouts, upcoming due dates, completed returns, and any overdue fines (₹5 per overdue calendar day)."
           actions={
             <Link to="/app/books">
               <Button variant="outline">
                 <Library className="h-4 w-4" />
-                Browse Catalogue
+                Find books
               </Button>
             </Link>
           }
         />
+
+        <div className="flex items-start gap-2.5 rounded-[10px] border border-[#E3E1D9] bg-[#F0EFE9]/60 px-4 py-3 text-xs leading-relaxed text-[#5A625D]">
+          <Info className="mt-0.5 h-4 w-4 shrink-0 text-[#263F35]" />
+          <p>
+            <strong className="text-[#202622]">Renewals &amp; fine settlement:</strong> Eligible
+            non-overdue loans can be renewed once (+7 days) by visiting a librarian at the desk,
+            provided no other student has reserved the book. Any assessed fines are settled offline at
+            the library desk.
+          </p>
+        </div>
 
         <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
           <StatCard
@@ -164,10 +175,8 @@ export default function StudentLoansPage() {
                 ? 'You have no books checked out right now. Browse the catalogue to pick your next read.'
                 : 'No historical returns are recorded on your account yet.'
             }
-            actionLabel="Browse Catalogue"
-            onAction={() => {
-              window.location.hash = '#/app/books';
-            }}
+            actionLabel="Find books"
+            onAction={() => navigate('/app/books')}
           />
         ) : (
           <Table>

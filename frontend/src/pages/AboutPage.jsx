@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { ArrowLeft, BookOpen, Compass, Database, Server, Users } from 'lucide-react';
+import { ArrowLeft, BookOpen, Compass, Database, Server, UserCheck, Users } from 'lucide-react';
 import { fetchApplicationHealth, fetchDatabaseHealth } from '@/api/client';
 import { useAuth } from '@/hooks/useAuth';
 import { PublicHeader } from '@/components/PublicHeader';
@@ -47,35 +47,65 @@ export default function AboutPage() {
         </Link>
 
         <p className="mt-6 text-[11px] font-semibold uppercase tracking-[0.08em] text-[#B68D57]">
-          Campus Library Guide
+          Library Guide
         </p>
         <h1 className="font-editorial mt-2 text-3xl font-semibold tracking-tight text-[#202622]">
-          About Libra
+          About &amp; How to Use Libra
         </h1>
         <p className="mt-3 text-sm leading-relaxed text-[#5A625D] sm:text-base">
-          Libra is the digital catalogue and circulation portal for campus readers and library
-          staff—making it simple to search titles, confirm live copy availability, and walk straight
-          to the exact shelf in the reading stacks.
+          Libra helps students discover books, check real-time shelf availability, locate exact
+          shelves, and track loans or reservations, while giving librarians clear tools to issue,
+          return, manage stock, and maintain student records.
         </p>
 
-        <div className="mt-8 grid gap-5 sm:grid-cols-2">
+        <Card className="mt-8">
+          <CardHeader>
+            <div className="flex items-center gap-2">
+              <UserCheck className="h-4 w-4 text-[#263F35]" />
+              <CardTitle>Getting Started with a Student Account</CardTitle>
+            </div>
+            <CardDescription>How accounts, student IDs, and sign-in work</CardDescription>
+          </CardHeader>
+          <CardContent className="space-y-2.5 text-xs leading-relaxed text-[#5A625D]">
+            <p>
+              <strong className="text-[#202622]">Account creation:</strong> Student accounts are
+              created by your librarian. Visit the library desk with your institutional student ID
+              to receive your assigned <strong className="text-[#202622]">email address</strong> and
+              initial password.
+            </p>
+            <p>
+              <strong className="text-[#202622]">Email vs. Student ID:</strong> Always sign in using
+              your assigned email address and password. Your student ID (student code) identifies
+              your library record at the desk during borrowing and returns.
+            </p>
+          </CardContent>
+        </Card>
+
+        <div className="mt-6 grid gap-5 sm:grid-cols-2">
           <Card>
             <CardHeader>
               <div className="flex items-center gap-2">
                 <BookOpen className="h-4 w-4 text-[#263F35]" />
-                <CardTitle>For Students &amp; Readers</CardTitle>
+                <CardTitle>Student Workflows</CardTitle>
               </div>
-              <CardDescription>Fast discovery across academic subjects</CardDescription>
+              <CardDescription>From search to desk checkout and queues</CardDescription>
             </CardHeader>
-            <CardContent className="space-y-2 text-xs leading-relaxed text-[#5A625D]">
+            <CardContent className="space-y-2.5 text-xs leading-relaxed text-[#5A625D]">
               <p>
-                <strong className="text-[#202622]">Search &amp; Filters:</strong> Browse volumes by
-                title, author, ISBN, or subject tag and filter immediately to copies currently on the
-                shelf.
+                <strong className="text-[#202622]">Borrowing an available book:</strong> Open{' '}
+                <em>Find books</em>, verify free copies and shelf coordinates (Floor, Rack, Shelf),
+                and visit the library desk so the librarian can issue the copy to you.
               </p>
               <p>
-                <strong className="text-[#202622]">Physical Shelf Locator:</strong> Every book
-                detail page lists floor, rack, and shelf coordinates for quick stack navigation.
+                <strong className="text-[#202622]">Reserving out-of-stock books:</strong> When a
+                book has zero free copies, join its waiting queue from the book details page. Once a
+                copy returns, your status updates to <em>Ready to collect</em> for 48 hours.
+              </p>
+              <p>
+                <strong className="text-[#202622]">Renewals &amp; fines:</strong> Eligible active
+                loans can be extended once (+7 days) by the librarian if not overdue and no reader
+                is waiting. Overdue fines accrue at ₹5 per calendar day and are settled in person at
+                the library desk.
               </p>
             </CardContent>
           </Card>
@@ -84,19 +114,25 @@ export default function AboutPage() {
             <CardHeader>
               <div className="flex items-center gap-2">
                 <Users className="h-4 w-4 text-[#B68D57]" />
-                <CardTitle>For Library Staff</CardTitle>
+                <CardTitle>Librarian Workflows</CardTitle>
               </div>
-              <CardDescription>Controlled inventory and member directory</CardDescription>
+              <CardDescription>Inventory, locations, members, and desk circulation</CardDescription>
             </CardHeader>
-            <CardContent className="space-y-2 text-xs leading-relaxed text-[#5A625D]">
+            <CardContent className="space-y-2.5 text-xs leading-relaxed text-[#5A625D]">
               <p>
-                <strong className="text-[#202622]">Catalogue &amp; Stock Control:</strong> Add new
-                editions, keep bibliographic records current, adjust copy quantities, and archive
-                retired volumes safely.
+                <strong className="text-[#202622]">Books &amp; locations:</strong> Add titles, edit
+                bibliographic details or recorded shelf coordinates separately from stock changes, and
+                soft-archive retired volumes when no copies are on loan or held.
               </p>
               <p>
-                <strong className="text-[#202622]">Member Administration:</strong> Provision
-                student accounts and maintain department and subject preference records.
+                <strong className="text-[#202622]">Students:</strong> Register student accounts with
+                unique institutional codes and login emails, and keep department and reading
+                preferences updated.
+              </p>
+              <p>
+                <strong className="text-[#202622]">Issue &amp; return desk:</strong> Check out
+                copies to students, record returns to update inventory and waiting queues, process
+                eligible renewals, and mark overdue fines settled at the desk.
               </p>
             </CardContent>
           </Card>

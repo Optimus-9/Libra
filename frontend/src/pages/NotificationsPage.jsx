@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useNavigate } from 'react-router-dom';
 import { AlertTriangle, Bell, BookmarkCheck, Clock, EyeOff, RotateCcw } from 'lucide-react';
 import { fetchMyNotifications, normalizeApiError } from '@/api/client';
 import { formatTimestamp } from '@/lib/formatters';
@@ -23,6 +23,7 @@ function readSessionDismissed(userId) {
 }
 
 export default function NotificationsPage() {
+  const navigate = useNavigate();
   const { user } = useAuth();
   const [alerts, setAlerts] = useState([]);
   const [dismissedIds, setDismissedIds] = useState(() => readSessionDismissed(user?.id));
@@ -79,7 +80,7 @@ export default function NotificationsPage() {
       return { icon: AlertTriangle, variant: 'destructive', label: 'Overdue' };
     }
     if (type === 'RESERVATION_READY') {
-      return { icon: BookmarkCheck, variant: 'success', label: 'Ready Hold' };
+      return { icon: BookmarkCheck, variant: 'success', label: 'Ready to collect' };
     }
     return { icon: Clock, variant: 'warning', label: 'Due Soon' };
   }
@@ -156,12 +157,12 @@ export default function NotificationsPage() {
                 ? 'Dismissed reminders only apply to this browser session and do not resolve underlying loans or holds.'
                 : 'Due-soon notices, overdue alerts, and READY reservation pickups will appear automatically when triggered.'
             }
-            actionLabel={alerts.length > 0 ? 'Show dismissed alerts' : 'Browse Catalogue'}
+            actionLabel={alerts.length > 0 ? 'Show dismissed alerts' : 'Find books'}
             onAction={() => {
               if (alerts.length > 0) {
                 setShowDismissed(true);
               } else {
-                window.location.hash = '#/app/books';
+                navigate('/app/books');
               }
             }}
           />

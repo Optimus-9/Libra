@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { Link, Navigate, useLocation, useNavigate } from 'react-router-dom';
-import { AlertTriangle, BookOpen, Eye, EyeOff, Lock } from 'lucide-react';
+import { AlertTriangle, BookOpen, Eye, EyeOff, HelpCircle, Lock, UserCheck } from 'lucide-react';
 import { normalizeApiError } from '@/api/client';
 import { useAuth } from '@/hooks/useAuth';
 import { useToast } from '@/hooks/useToast';
@@ -12,7 +12,7 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 
 export default function LoginPage() {
-  const { user, loading: authLoading, login } = useAuth();
+  const { user, loading: authLoading, login, isLibrarian } = useAuth();
   const { showToast } = useToast();
   const navigate = useNavigate();
   const location = useLocation();
@@ -22,10 +22,11 @@ export default function LoginPage() {
   const [showPassword, setShowPassword] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [errorMessage, setErrorMessage] = useState('');
+  const [showAccountGuide, setShowAccountGuide] = useState(false);
+  const [showSignInHelp, setShowSignInHelp] = useState(false);
 
   if (!authLoading && user) {
-    const fallback = user.role === 'LIBRARIAN' ? '/admin/dashboard' : '/app/dashboard';
-    return <Navigate to={fallback} replace />;
+    return <Navigate to={isLibrarian ? '/admin/dashboard' : '/app/dashboard'} replace />;
   }
 
   async function handleSubmit(e) {
@@ -34,7 +35,7 @@ export default function LoginPage() {
 
     const trimmedEmail = email.trim();
     if (!trimmedEmail || !password) {
-      setErrorMessage('Enter both your institutional email address and password.');
+      setErrorMessage('Enter both your assigned email address and password.');
       return;
     }
 
@@ -68,7 +69,7 @@ export default function LoginPage() {
       <div className="mx-auto flex w-full max-w-md items-center justify-between">
         <Link
           to="/"
-          className="flex items-center gap-2.5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#263F35]"
+          className="flex items-center gap-2.5 rounded-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#263F35]"
         >
           <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-[#263F35] text-white">
             <BookOpen className="h-4 w-4" strokeWidth={1.75} />
@@ -79,13 +80,13 @@ export default function LoginPage() {
         </Link>
         <div className="flex items-center gap-3">
           <Link to="/about" className="text-xs font-medium text-[#5A625D] hover:text-[#202622]">
-            About Libra
+            How Libra works
           </Link>
           <ThemeToggle />
         </div>
       </div>
 
-      <div className="mx-auto my-8 w-full max-w-md">
+      <div className="mx-auto my-8 w-full max-w-md space-y-4">
         <Card>
           <CardHeader className="space-y-1.5 pb-4">
             <div className="flex items-center gap-2 text-xs font-semibold uppercase tracking-[0.08em] text-[#B68D57]">
@@ -96,14 +97,14 @@ export default function LoginPage() {
               Sign in to your library account
             </CardTitle>
             <CardDescription>
-              Use your assigned student or librarian credentials. Your role workspace loads
-              automatically.
+              Use the institutional email address and password assigned to your student or
+              librarian account.
             </CardDescription>
           </CardHeader>
 
           <CardContent>
             {errorMessage && (
-              <Alert variant="destructive" className="mb-4">
+              <Alert variant="destructive" className="mb-4" role="alert">
                 <div className="flex items-start gap-2.5">
                   <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" />
                   <div>
@@ -128,6 +129,9 @@ export default function LoginPage() {
                   disabled={submitting}
                   required
                 />
+                <p className="text-[11px] text-[#5A625D]">
+                  Sign in with your assigned email address—not your student code.
+                </p>
               </div>
 
               <div className="space-y-1.5">
@@ -149,7 +153,7 @@ export default function LoginPage() {
                     type="button"
                     onClick={() => setShowPassword((prev) => !prev)}
                     aria-label={showPassword ? 'Hide password' : 'Show password'}
-                    className="absolute inset-y-0 right-0 flex items-center px-3 text-[#5A625D] hover:text-[#202622]"
+                    className="absolute inset-y-0 right-0 flex items-center px-3 text-[#5A625D] hover:text-[#202622] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#263F35]"
                   >
                     {showPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
                   </button>
@@ -161,10 +165,49 @@ export default function LoginPage() {
               </Button>
             </form>
 
-            <p className="mt-5 border-t border-[#E3E1D9] pt-4 text-xs leading-relaxed text-[#5A625D]">
-              Student accounts are provisioned by the library staff. Public self-registration is
-              disabled.
-            </p>
+            <div className="mt-5 space-y-2 border-t border-[#E3E1D9] pt-4">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <button
+                  type="button"
+                  onClick={() => setShowAccountGuide((v) => !v)}
+                  aria-expanded={showAccountGuide}
+                  className="inline-flex items-center gap-1.5 text-xs font-medium text-[#263F35] hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#263F35]"
+                >
+                  <UserCheck className="h-3.5 w-3.5" />
+                  Need a student account?
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setShowSignInHelp((v) => !v)}
+                  aria-expanded={showSignInHelp}
+                  className="inline-flex items-center gap-1.5 text-xs font-medium text-[#5A625D] hover:text-[#202622] hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#263F35]"
+                >
+                  <HelpCircle className="h-3.5 w-3.5" />
+                  Need help signing in?
+                </button>
+              </div>
+
+              {showAccountGuide && (
+                <div className="rounded-lg border border-[#E3E1D9] bg-[#F7F6F2] p-3 text-xs leading-relaxed text-[#5A625D]">
+                  <p className="font-semibold text-[#202622]">How to obtain an account</p>
+                  <p className="mt-1">
+                    Student accounts are created by your librarian. Visit the library desk with your
+                    student ID to receive your assigned email address and initial password.
+                  </p>
+                </div>
+              )}
+
+              {showSignInHelp && (
+                <div className="rounded-lg border border-[#E3E1D9] bg-[#F7F6F2] p-3 text-xs leading-relaxed text-[#5A625D]">
+                  <p className="font-semibold text-[#202622]">Sign-in troubleshooting</p>
+                  <ul className="mt-1 list-disc space-y-1 pl-4">
+                    <li>Enter the full email address assigned by your librarian, not your student code.</li>
+                    <li>Online password resets are not available; visit the library desk if you need credential assistance.</li>
+                    <li>Repeated unsuccessful attempts pause sign-in briefly before retrying.</li>
+                  </ul>
+                </div>
+              )}
+            </div>
           </CardContent>
         </Card>
       </div>

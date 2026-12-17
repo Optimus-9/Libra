@@ -23,12 +23,13 @@ function PublicHeader() {
           </span>
         </Link>
 
-        <nav aria-label="Public navigation" className="flex items-center gap-3 sm:gap-5">
+        <nav aria-label="Public navigation" className="flex items-center gap-2 sm:gap-5">
           <Link
             to="/about"
-            className="text-sm font-medium text-[#5A625D] transition-colors hover:text-[#202622]"
+            className="whitespace-nowrap rounded-md px-1.5 py-1 text-xs font-medium text-[#5A625D] transition-colors hover:text-[#202622] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#263F35] sm:text-sm"
           >
-            About
+            <span className="sm:hidden">Guide</span>
+            <span className="hidden sm:inline">How Libra works</span>
           </Link>
           <ThemeToggle />
           {user ? (

@@ -6,7 +6,10 @@ import {
   BookCopy,
   Coins,
   Layers,
+  MapPin,
   Plus,
+  RotateCcw,
+  UserPlus,
   Users,
 } from 'lucide-react';
 import { fetchAnalytics, normalizeApiError } from '@/api/client';
@@ -29,6 +32,7 @@ export default function LibrarianDashboardPage() {
     activeTitles: 0,
     totalCopies: 0,
     availableCopies: 0,
+    heldCopies: 0,
     borrowedCopies: 0,
     activeLoans: 0,
     dueSoonLoans: 0,
@@ -53,7 +57,7 @@ export default function LibrarianDashboardPage() {
         setLoading(false);
       })
       .catch((err) => {
-        const parsed = normalizeApiError(err, 'Could not load librarian dashboard.');
+        const parsed = normalizeApiError(err, 'Could not load librarian overview.');
         if (!parsed.cancelled && !controller.signal.aborted) {
           setError(parsed.message);
           setLoading(false);
@@ -66,32 +70,58 @@ export default function LibrarianDashboardPage() {
     <AppShell>
       <div className="space-y-8">
         <PageHeader
-          eyebrow="Librarian Operations"
-          title="Circulation, Inventory &amp; Analytics Overview"
-          description="Real-time metrics across active loans, overdue returns, copy stock, 7-day borrowing activity, and category demand."
+          eyebrow="Overview"
+          title="Librarian Operations Overview"
+          description="Monitor active loans, physical copy distribution, overdue fines, and jump straight to daily desk tasks."
           actions={
             <>
-              <Link to="/admin/loans">
+              <Link to="/admin/loans?action=issue">
                 <Button>
                   <ArrowLeftRight className="h-4 w-4" />
-                  Circulation Desk
+                  Issue a book
                 </Button>
               </Link>
-              <Link to="/admin/analytics">
+              <Link to="/admin/loans?tab=ACTIVE">
                 <Button variant="outline">
-                  <BarChart3 className="h-4 w-4" />
-                  Detailed Analytics
+                  <RotateCcw className="h-4 w-4" />
+                  Record a return
                 </Button>
               </Link>
-              <Link to="/admin/books">
+              <Link to="/admin/students?action=create">
+                <Button variant="outline">
+                  <UserPlus className="h-4 w-4" />
+                  Add student
+                </Button>
+              </Link>
+              <Link to="/admin/books?action=create">
                 <Button variant="outline">
                   <Plus className="h-4 w-4" />
-                  Manage Books
+                  Add book
                 </Button>
               </Link>
             </>
           }
         />
+
+        {/* Daily circulation workflow */}
+        <div className="rounded-[10px] border border-[#E3E1D9] bg-white p-4 shadow-[0_1px_2px_rgba(32,38,34,0.04)]">
+          <div className="flex flex-wrap items-center justify-between gap-3 text-xs">
+            <div className="space-y-0.5">
+              <p className="font-semibold text-[#202622]">Daily circulation desk workflow</p>
+              <p className="text-[#5A625D]">
+                Select student and book → Review availability &amp; limit → Issue book → Record
+                return &amp; settle offline fines if overdue
+              </p>
+            </div>
+            <Link
+              to="/admin/books"
+              className="inline-flex items-center gap-1.5 font-medium text-[#263F35] hover:underline"
+            >
+              <MapPin className="h-3.5 w-3.5 text-[#B68D57]" />
+              Edit shelf locations
+            </Link>
+          </div>
+        </div>
 
         {error ? (
           <ErrorState
@@ -114,7 +144,7 @@ export default function LibrarianDashboardPage() {
               <StatCard
                 label="Physical Copies"
                 value={loading ? '—' : `${analytics.availableCopies} / ${analytics.totalCopies}`}
-                caption={`${analytics.borrowedCopies} currently checked out`}
+                caption={`${analytics.borrowedCopies} on loan · ${analytics.heldCopies ?? 0} held for collection`}
                 icon={Layers}
               />
               <StatCard
@@ -125,7 +155,7 @@ export default function LibrarianDashboardPage() {
               />
               <StatCard
                 label="Active Collection"
-                value={loading ? '—' : analytics.activeTitles}
+                value={loading ? '—' : `${analytics.activeTitles} titles`}
                 caption={`${analytics.activeStudents} active students`}
                 icon={BookCopy}
               />
@@ -178,7 +208,7 @@ export default function LibrarianDashboardPage() {
                     to="/admin/analytics"
                     className="text-xs font-medium text-[#263F35] hover:underline"
                   >
-                    Full report
+                    Open Analytics
                   </Link>
                 </CardHeader>
                 <CardContent>
@@ -232,47 +262,68 @@ export default function LibrarianDashboardPage() {
               <div className="space-y-4">
                 <Card>
                   <CardHeader>
-                    <CardTitle>Quick Controls</CardTitle>
-                    <CardDescription>Daily circulation and inventory workflows</CardDescription>
+                    <CardTitle>Librarian Shortcuts</CardTitle>
+                    <CardDescription>Direct entry points for daily tasks</CardDescription>
                   </CardHeader>
                   <CardContent className="space-y-2.5 text-xs text-[#5A625D]">
                     <Link
-                      to="/admin/loans"
+                      to="/admin/students?action=create"
                       className="block rounded-lg border border-[#E3E1D9] bg-[#F7F6F2] p-3 transition-colors hover:border-[#263F35]"
                     >
-                      <p className="font-semibold text-[#202622]">Issue, Return &amp; Fines</p>
+                      <div className="flex items-center justify-between">
+                        <p className="font-semibold text-[#202622]">Add student account</p>
+                        <UserPlus className="h-3.5 w-3.5 text-[#263F35]" />
+                      </div>
                       <p className="mt-0.5">
-                        Issue volumes to eligible students, process returns, and settle overdue fines.
-                      </p>
-                    </Link>
-                    <Link
-                      to="/admin/reservations"
-                      className="block rounded-lg border border-[#E3E1D9] bg-[#F7F6F2] p-3 transition-colors hover:border-[#263F35]"
-                    >
-                      <p className="font-semibold text-[#202622]">Reservations &amp; Holds</p>
-                      <p className="mt-0.5">
-                        Review FIFO waiting queues and issue READY copies held at the desk.
+                        Create student credentials with email sign-in and student code.
                       </p>
                     </Link>
                     <Link
                       to="/admin/books"
                       className="block rounded-lg border border-[#E3E1D9] bg-[#F7F6F2] p-3 transition-colors hover:border-[#263F35]"
                     >
-                      <p className="font-semibold text-[#202622]">Catalogue &amp; Stock Control</p>
+                      <div className="flex items-center justify-between">
+                        <p className="font-semibold text-[#202622]">Books &amp; shelf locations</p>
+                        <MapPin className="h-3.5 w-3.5 text-[#B68D57]" />
+                      </div>
                       <p className="mt-0.5">
-                        Add books, edit metadata, adjust copy totals, and archive retired titles.
+                        Add books, edit Floor/Rack/Shelf locations, adjust stock, or archive.
                       </p>
                     </Link>
                     <Link
-                      to="/admin/students"
+                      to="/admin/loans?action=issue"
                       className="block rounded-lg border border-[#E3E1D9] bg-[#F7F6F2] p-3 transition-colors hover:border-[#263F35]"
                     >
                       <div className="flex items-center justify-between">
-                        <p className="font-semibold text-[#202622]">Student Accounts</p>
+                        <p className="font-semibold text-[#202622]">Issue &amp; return desk</p>
+                        <ArrowLeftRight className="h-3.5 w-3.5 text-[#263F35]" />
+                      </div>
+                      <p className="mt-0.5">
+                        Issue volumes, record returns, renew eligible loans, and settle fines.
+                      </p>
+                    </Link>
+                    <Link
+                      to="/admin/reservations"
+                      className="block rounded-lg border border-[#E3E1D9] bg-[#F7F6F2] p-3 transition-colors hover:border-[#263F35]"
+                    >
+                      <div className="flex items-center justify-between">
+                        <p className="font-semibold text-[#202622]">Reservations &amp; holds</p>
                         <Users className="h-3.5 w-3.5 text-[#5A625D]" />
                       </div>
                       <p className="mt-0.5">
-                        Search members, provision new students, and update department preferences.
+                        Monitor FIFO waiting queues and issue ready holds held at the desk.
+                      </p>
+                    </Link>
+                    <Link
+                      to="/admin/analytics"
+                      className="block rounded-lg border border-[#E3E1D9] bg-[#F7F6F2] p-3 transition-colors hover:border-[#263F35]"
+                    >
+                      <div className="flex items-center justify-between">
+                        <p className="font-semibold text-[#202622]">Collection analytics</p>
+                        <BarChart3 className="h-3.5 w-3.5 text-[#263F35]" />
+                      </div>
+                      <p className="mt-0.5">
+                        Inspect detailed 7-day trends, subject demand, and assessed fines.
                       </p>
                     </Link>
                   </CardContent>

@@ -120,14 +120,14 @@ export default function ReadingInsightsPage() {
     <AppShell>
       <div className="space-y-8">
         <PageHeader
-          eyebrow="Circulation Insights"
+          eyebrow="Reading Insights"
           title="Reading Insights &amp; Loan Goals"
           description="Monitor your completed loans for the current calendar year, subject distribution, and recommendation preferences."
           actions={
             <Link to="/app/books">
               <Button variant="outline">
                 <Library className="h-4 w-4" />
-                Browse Catalogue
+                Find books
               </Button>
             </Link>
           }

@@ -1,6 +1,18 @@
 import { useEffect, useState } from 'react';
-import { Link, useParams } from 'react-router-dom';
-import { ArrowLeft, BookCopy, BookmarkCheck, Clock, Compass, Hash, Layers, Tag, Trash2 } from 'lucide-react';
+import { Link, useLocation, useParams } from 'react-router-dom';
+import {
+  ArrowLeft,
+  BookCopy,
+  BookmarkCheck,
+  Clock,
+  Compass,
+  Hash,
+  Info,
+  Layers,
+  MapPin,
+  Tag,
+  Trash2,
+} from 'lucide-react';
 import {
   cancelReservation,
   createReservation,
@@ -24,6 +36,7 @@ import { Skeleton } from '@/components/ui/skeleton';
 
 export default function BookDetailPage() {
   const { id } = useParams();
+  const location = useLocation();
   const { isLibrarian, isStudent } = useAuth();
   const { showToast } = useToast();
   const [book, setBook] = useState(null);
@@ -34,6 +47,8 @@ export default function BookDetailPage() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [reloadKey, setReloadKey] = useState(0);
+
+  const backToCatalogue = `/app/books${location.state?.backSearch || ''}`;
 
   useEffect(() => {
     const controller = new AbortController();
@@ -112,30 +127,52 @@ export default function BookDetailPage() {
     }
   }
 
+  const hasLocation = Boolean(book?.floor?.trim() && book?.rack?.trim() && book?.shelf?.trim());
+  const allocatedCopies = book ? Math.max(0, (book.totalCopies || 0) - (book.availableCopies || 0)) : 0;
+
   return (
     <AppShell>
       <div className="mx-auto max-w-5xl space-y-6">
         <div className="flex flex-wrap items-center justify-between gap-3">
-          <Link
-            to="/app/books"
-            className="inline-flex items-center gap-1.5 text-xs font-medium text-[#5A625D] hover:text-[#202622]"
-          >
-            <ArrowLeft className="h-3.5 w-3.5" />
-            Back to catalogue
-          </Link>
-          {isLibrarian && book && (
-            <Link to="/admin/books">
-              <Button variant="outline" size="sm">
-                <BookCopy className="h-3.5 w-3.5" />
-                Manage in Inventory
-              </Button>
+          <nav aria-label="Breadcrumb" className="flex items-center gap-2 text-xs text-[#5A625D]">
+            <Link
+              to={backToCatalogue}
+              className="inline-flex items-center gap-1.5 font-medium text-[#263F35] hover:underline"
+            >
+              <ArrowLeft className="h-3.5 w-3.5" />
+              Back to books
             </Link>
+            {book && (
+              <>
+                <span aria-hidden="true">/</span>
+                <span className="truncate font-medium text-[#202622]">{book.title}</span>
+              </>
+            )}
+          </nav>
+
+          {isLibrarian && book && (
+            <div className="flex flex-wrap items-center gap-2">
+              {!book.archived && (
+                <Link to={`/admin/books?editLocation=${encodeURIComponent(book.id)}`}>
+                  <Button variant="outline" size="sm">
+                    <MapPin className="h-3.5 w-3.5" />
+                    Edit shelf location
+                  </Button>
+                </Link>
+              )}
+              <Link to="/admin/books">
+                <Button variant="outline" size="sm">
+                  <BookCopy className="h-3.5 w-3.5" />
+                  Books &amp; locations
+                </Button>
+              </Link>
+            </div>
           )}
         </div>
 
         {error ? (
           <ErrorState
-            title="Volume unavailable"
+            title="Book unavailable"
             message={error}
             onRetry={() => {
               setError('');
@@ -182,7 +219,7 @@ export default function BookDetailPage() {
 
               <p className="text-sm leading-relaxed text-[#202622]">{book.description}</p>
 
-              {/* Metadata & Tags */}
+              {/* Metadata & Availability */}
               <div className="grid gap-3 sm:grid-cols-2">
                 <div className="rounded-lg border border-[#E3E1D9] bg-white px-4 py-3">
                   <div className="flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-[0.05em] text-[#5A625D]">
@@ -197,10 +234,14 @@ export default function BookDetailPage() {
                 <div className="rounded-lg border border-[#E3E1D9] bg-white px-4 py-3">
                   <div className="flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-[0.05em] text-[#5A625D]">
                     <Layers className="h-3.5 w-3.5 text-[#263F35]" />
-                    Copy Inventory
+                    Copy Availability
                   </div>
                   <p className="mt-1 text-sm font-medium text-[#202622] tabular-nums">
-                    {book.availableCopies} free / {book.totalCopies} total copies
+                    {book.archived
+                      ? `Archived title (${book.totalCopies} historical copies)`
+                      : book.availableCopies > 0
+                        ? `${book.availableCopies} ${book.availableCopies === 1 ? 'copy' : 'copies'} available out of ${book.totalCopies}`
+                        : `No copies available — join queue (${allocatedCopies} of ${book.totalCopies} issued or held)`}
                   </p>
                 </div>
               </div>
@@ -226,37 +267,46 @@ export default function BookDetailPage() {
                 <CardHeader className="pb-3">
                   <div className="flex items-center gap-2">
                     <Compass className="h-4 w-4 text-[#263F35]" />
-                    <CardTitle>Physical Shelf Locator</CardTitle>
+                    <CardTitle>Find this book</CardTitle>
                   </div>
                   <CardDescription>
-                    Use these coordinates to find the volume inside the library stacks.
+                    Recorded physical shelf coordinates inside the library stacks.
                   </CardDescription>
                 </CardHeader>
-                <CardContent className="grid grid-cols-3 gap-3">
-                  <div className="rounded-lg border border-[#E3E1D9] bg-white p-3 text-center">
-                    <p className="text-[10px] font-semibold uppercase tracking-[0.06em] text-[#5A625D]">
-                      Floor
+                <CardContent>
+                  {hasLocation ? (
+                    <div className="grid grid-cols-3 gap-3">
+                      <div className="rounded-lg border border-[#E3E1D9] bg-white p-3 text-center">
+                        <p className="text-[10px] font-semibold uppercase tracking-[0.06em] text-[#5A625D]">
+                          Floor
+                        </p>
+                        <p className="mt-1 font-mono text-lg font-semibold text-[#263F35]">
+                          {book.floor}
+                        </p>
+                      </div>
+                      <div className="rounded-lg border border-[#E3E1D9] bg-white p-3 text-center">
+                        <p className="text-[10px] font-semibold uppercase tracking-[0.06em] text-[#5A625D]">
+                          Rack
+                        </p>
+                        <p className="mt-1 font-mono text-lg font-semibold text-[#263F35]">
+                          {book.rack}
+                        </p>
+                      </div>
+                      <div className="rounded-lg border border-[#E3E1D9] bg-white p-3 text-center">
+                        <p className="text-[10px] font-semibold uppercase tracking-[0.06em] text-[#5A625D]">
+                          Shelf
+                        </p>
+                        <p className="mt-1 font-mono text-lg font-semibold text-[#263F35]">
+                          {book.shelf}
+                        </p>
+                      </div>
+                    </div>
+                  ) : (
+                    <p className="rounded-lg border border-[#E3E1D9] bg-white p-3 text-xs text-[#5A625D]">
+                      Shelf location details are not recorded for this title yet. Ask at the library
+                      desk for assistance finding the copy.
                     </p>
-                    <p className="mt-1 font-mono text-lg font-semibold text-[#263F35]">
-                      {book.floor}
-                    </p>
-                  </div>
-                  <div className="rounded-lg border border-[#E3E1D9] bg-white p-3 text-center">
-                    <p className="text-[10px] font-semibold uppercase tracking-[0.06em] text-[#5A625D]">
-                      Rack
-                    </p>
-                    <p className="mt-1 font-mono text-lg font-semibold text-[#263F35]">
-                      {book.rack}
-                    </p>
-                  </div>
-                  <div className="rounded-lg border border-[#E3E1D9] bg-white p-3 text-center">
-                    <p className="text-[10px] font-semibold uppercase tracking-[0.06em] text-[#5A625D]">
-                      Shelf
-                    </p>
-                    <p className="mt-1 font-mono text-lg font-semibold text-[#263F35]">
-                      {book.shelf}
-                    </p>
-                  </div>
+                  )}
                 </CardContent>
               </Card>
 
@@ -266,7 +316,7 @@ export default function BookDetailPage() {
                     <div className="flex flex-wrap items-center justify-between gap-2">
                       <div className="flex items-center gap-2">
                         <BookmarkCheck className="h-4 w-4 text-[#B68D57]" />
-                        <CardTitle>Reservation &amp; Borrowing</CardTitle>
+                        <CardTitle>Borrowing &amp; Reservation</CardTitle>
                       </div>
                       {activeReservation && (
                         <ReservationStatusBadge
@@ -289,21 +339,20 @@ export default function BookDetailPage() {
                           {activeReservation.status === 'READY' ? (
                             <>
                               <p className="font-medium text-[#202622]">
-                                A returned copy is held for you at the circulation desk.
+                                Ready to collect — a copy is held for you at the library desk.
                               </p>
                               <p className="font-mono text-[11px]">
-                                Pickup deadline: {formatTimestamp(activeReservation.readyUntil)}
+                                Collect before: {formatTimestamp(activeReservation.readyUntil)}
                               </p>
                             </>
                           ) : (
                             <>
                               <p className="font-medium text-[#202622]">
-                                You are #{activeReservation.waitingPosition} in the FIFO waiting
-                                queue.
+                                Waiting — queue position #{activeReservation.waitingPosition} (no copy allocated yet).
                               </p>
                               <p>
-                                You will receive an alert and a 48-hour hold as soon as your turn
-                                arrives.
+                                When a copy returns and reaches your turn, you will receive a
+                                ready-to-collect alert with a 48-hour pickup window.
                               </p>
                             </>
                           )}
@@ -315,40 +364,50 @@ export default function BookDetailPage() {
                           disabled={actionLoading}
                         >
                           <Trash2 className="h-3.5 w-3.5 text-[#B42318]" />
-                          {actionLoading ? 'Cancelling...' : 'Cancel Reservation'}
+                          {actionLoading ? 'Cancelling...' : 'Cancel reservation'}
                         </Button>
                       </div>
                     ) : activeLoan ? (
                       <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-[#E3E1D9] bg-[#F7F6F2] p-3">
                         <p className="text-[#202622]">
-                          You currently hold this book on loan (Due{' '}
+                          You currently have this book on loan (Due{' '}
                           <span className="font-mono">{activeLoan.dueDate}</span>).
                         </p>
                         <Link to="/app/my-loans">
                           <Button variant="outline" size="sm">
-                            View in My Loans
+                            Open My loans
                           </Button>
                         </Link>
                       </div>
                     ) : book.availableCopies === 0 ? (
-                      <div className="flex flex-wrap items-center justify-between gap-3">
-                        <div className="flex items-center gap-2">
-                          <Clock className="h-4 w-4 shrink-0 text-[#B68D57]" />
-                          <span>
-                            All copies are currently allocated. Reserve to join the FIFO waiting
-                            queue (48-hour pickup hold upon return).
-                          </span>
+                      <div className="space-y-3">
+                        <div className="flex flex-wrap items-center justify-between gap-3">
+                          <div className="flex items-start gap-2">
+                            <Clock className="mt-0.5 h-4 w-4 shrink-0 text-[#B68D57]" />
+                            <span>
+                              No copies are free right now. Join the FIFO waiting queue to receive a
+                              48-hour ready-to-collect hold once a copy returns.
+                            </span>
+                          </div>
+                          <Button onClick={handleReserveBook} disabled={actionLoading}>
+                            <BookmarkCheck className="h-4 w-4" />
+                            {actionLoading ? 'Joining queue...' : 'Join reservation queue'}
+                          </Button>
                         </div>
-                        <Button onClick={handleReserveBook} disabled={actionLoading}>
-                          <BookmarkCheck className="h-4 w-4" />
-                          {actionLoading ? 'Reserving...' : 'Reserve Next Copy'}
-                        </Button>
                       </div>
                     ) : (
-                      <p>
-                        Copies are available on shelf ({book.availableCopies} free). Visit the
-                        circulation desk to borrow this volume.
-                      </p>
+                      <div className="flex items-start gap-2.5 rounded-lg border border-[#E3E1D9] bg-[#F7F6F2] p-3">
+                        <Info className="mt-0.5 h-4 w-4 shrink-0 text-[#263F35]" />
+                        <p className="leading-relaxed text-[#202622]">
+                          <strong>How to borrow:</strong>{' '}
+                          <span className="text-[#5A625D]">
+                            {book.availableCopies} {book.availableCopies === 1 ? 'copy is' : 'copies are'}{' '}
+                            free on the shelf. Find the volume using the coordinates above and
+                            present it with your student ID at the library desk—a librarian records
+                            checkout (14-day loan, up to 3 active loans).
+                          </span>
+                        </p>
+                      </div>
                     )}
                   </CardContent>
                 </Card>

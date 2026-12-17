@@ -33,9 +33,9 @@ const PAGE_SIZE = 12;
 
 const STATUS_TABS = [
   { key: '', label: 'All' },
-  { key: 'READY', label: 'Ready Holds' },
-  { key: 'WAITING', label: 'Waiting Queue' },
-  { key: 'FULFILLED', label: 'Issued' },
+  { key: 'READY', label: 'Ready to collect' },
+  { key: 'WAITING', label: 'Waiting queue' },
+  { key: 'FULFILLED', label: 'Collected' },
   { key: 'EXPIRED', label: 'Expired' },
   { key: 'CANCELLED', label: 'Cancelled' },
 ];
@@ -136,14 +136,14 @@ export default function AdminReservationsPage() {
     <AppShell>
       <div className="space-y-6">
         <PageHeader
-          eyebrow="Librarian Queue Desk"
+          eyebrow="Reservations"
           title="Reservations &amp; Pickup Holds"
-          description="Monitor FIFO waiting queues across all titles, verify 48-hour READY pickup deadlines, and issue held copies strictly to the holding student."
+          description="Monitor waiting queues in FIFO order, verify 48-hour ready-to-collect deadlines, and issue held copies to the holding student."
           actions={
             <Link to="/admin/loans">
               <Button variant="outline">
                 <ArrowLeftRight className="h-4 w-4" />
-                Circulation Desk
+                Issue &amp; return
               </Button>
             </Link>
           }
@@ -283,7 +283,7 @@ export default function AdminReservationsPage() {
                           }}
                         >
                           <ArrowLeftRight className="h-3.5 w-3.5" />
-                          Issue Hold
+                          Issue held copy
                         </Button>
                       ) : (
                         <span className="text-xs text-[#7E8580]">—</span>
@@ -342,7 +342,7 @@ export default function AdminReservationsPage() {
                   Cancel
                 </Button>
                 <Button onClick={handleConfirmIssueHold} disabled={submitting}>
-                  {submitting ? 'Issuing...' : 'Confirm Issue'}
+                  {submitting ? 'Issuing...' : 'Issue held copy'}
                 </Button>
               </div>
             </div>

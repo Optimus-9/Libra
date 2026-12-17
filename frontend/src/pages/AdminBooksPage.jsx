@@ -1,12 +1,14 @@
-import { useEffect, useState } from 'react';
-import { Link } from 'react-router-dom';
-import { Archive, Edit3, Layers, Plus, Search } from 'lucide-react';
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { Link, useSearchParams } from 'react-router-dom';
+import { Archive, Edit3, Layers, MapPin, Plus, Search } from 'lucide-react';
 import {
   adjustBookStock,
   archiveBook,
   createBook,
+  fetchBookById,
   fetchBookCategories,
   fetchBooks,
+  fetchCatalogueSummary,
   normalizeApiError,
   updateBookMetadata,
 } from '@/api/client';
@@ -18,6 +20,7 @@ import { PageHeader } from '@/components/PageHeader';
 import { Pagination } from '@/components/Pagination';
 import { AvailabilityBadge } from '@/components/StatusBadge';
 import { Alert, AlertDescription } from '@/components/ui/alert';
+import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Dialog } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
@@ -33,6 +36,7 @@ import {
   TableRow,
 } from '@/components/ui/table';
 import { Textarea } from '@/components/ui/textarea';
+import { cn } from '@/lib/utils';
 
 const PAGE_SIZE = 12;
 
@@ -68,6 +72,8 @@ function bookToForm(book) {
 
 export default function AdminBooksPage() {
   const { showToast } = useToast();
+  const [searchParams, setSearchParams] = useSearchParams();
+  const floorInputRef = useRef(null);
 
   const [queryInput, setQueryInput] = useState('');
   const [debouncedQuery, setDebouncedQuery] = useState('');
@@ -76,6 +82,7 @@ export default function AdminBooksPage() {
   const [page, setPage] = useState(0);
 
   const [categories, setCategories] = useState([]);
+  const [summary, setSummary] = useState(null);
   const [pageData, setPageData] = useState({
     items: [],
     page: 0,
@@ -88,7 +95,12 @@ export default function AdminBooksPage() {
   const [reloadKey, setReloadKey] = useState(0);
 
   // Modal states
-  const [formDialog, setFormDialog] = useState({ open: false, mode: 'create', book: null });
+  const [formDialog, setFormDialog] = useState({
+    open: false,
+    mode: 'create',
+    section: 'metadata',
+    book: null,
+  });
   const [formValues, setFormValues] = useState(EMPTY_FORM);
   const [formError, setFormError] = useState('');
   const [fieldErrors, setFieldErrors] = useState({});
@@ -101,6 +113,64 @@ export default function AdminBooksPage() {
   const [archiveDialog, setArchiveDialog] = useState({ open: false, book: null });
   const [archiveError, setArchiveError] = useState('');
 
+  const openCreateDialog = useCallback(() => {
+    setFormValues(EMPTY_FORM);
+    setFormError('');
+    setFieldErrors({});
+    setFormDialog({ open: true, mode: 'create', section: 'metadata', book: null });
+  }, []);
+
+  const openEditDialog = useCallback((book, section = 'metadata') => {
+    setFormValues(bookToForm(book));
+    setFormError('');
+    setFieldErrors({});
+    setFormDialog({ open: true, mode: 'edit', section, book });
+  }, []);
+
+  useEffect(() => {
+    const action = searchParams.get('action');
+    const editLocationId = searchParams.get('editLocation');
+    if (action === 'create') {
+      const timer = window.setTimeout(() => {
+        openCreateDialog();
+        const next = new URLSearchParams(searchParams);
+        next.delete('action');
+        setSearchParams(next, { replace: true });
+      }, 0);
+      return () => window.clearTimeout(timer);
+    }
+    if (editLocationId) {
+      let active = true;
+      fetchBookById(editLocationId)
+        .then((book) => {
+          if (active) openEditDialog(book, 'location');
+        })
+        .catch(() => {})
+        .finally(() => {
+          if (active) {
+            const next = new URLSearchParams(searchParams);
+            next.delete('editLocation');
+            setSearchParams(next, { replace: true });
+          }
+        });
+      return () => {
+        active = false;
+      };
+    }
+    return undefined;
+  }, [searchParams, setSearchParams, openCreateDialog, openEditDialog]);
+
+  useEffect(() => {
+    if (formDialog.open && formDialog.section === 'location') {
+      const timer = window.setTimeout(() => {
+        floorInputRef.current?.focus();
+        floorInputRef.current?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      }, 40);
+      return () => window.clearTimeout(timer);
+    }
+    return undefined;
+  }, [formDialog.open, formDialog.section]);
+
   useEffect(() => {
     const t = window.setTimeout(() => {
       setDebouncedQuery(queryInput);
@@ -111,10 +181,14 @@ export default function AdminBooksPage() {
 
   useEffect(() => {
     const controller = new AbortController();
-    fetchBookCategories(controller.signal)
-      .then((list) => {
+    Promise.all([
+      fetchBookCategories(controller.signal),
+      fetchCatalogueSummary(controller.signal),
+    ])
+      .then(([list, sum]) => {
         if (!controller.signal.aborted) {
           setCategories(list || []);
+          setSummary(sum || null);
         }
       })
       .catch(() => {});
@@ -157,20 +231,6 @@ export default function AdminBooksPage() {
     setReloadKey((k) => k + 1);
   }
 
-  function openCreateDialog() {
-    setFormValues(EMPTY_FORM);
-    setFormError('');
-    setFieldErrors({});
-    setFormDialog({ open: true, mode: 'create', book: null });
-  }
-
-  function openEditDialog(book) {
-    setFormValues(bookToForm(book));
-    setFormError('');
-    setFieldErrors({});
-    setFormDialog({ open: true, mode: 'edit', book });
-  }
-
   async function handleSaveBook(e) {
     e.preventDefault();
     setFormError('');
@@ -201,16 +261,19 @@ export default function AdminBooksPage() {
         await createBook({ ...basePayload, totalCopies: Number.isNaN(parsedCopies) ? -1 : parsedCopies });
         showToast({
           title: 'Book added',
-          description: `"${basePayload.title}" has been added to the catalogue.`,
+          description: `"${basePayload.title}" added at Floor ${basePayload.floor} · Rack ${basePayload.rack} · Shelf ${basePayload.shelf}.`,
         });
       } else {
         await updateBookMetadata(formDialog.book.id, basePayload);
         showToast({
-          title: 'Metadata updated',
-          description: `Updated details for "${basePayload.title}".`,
+          title: formDialog.section === 'location' ? 'Shelf location saved' : 'Book changes saved',
+          description:
+            formDialog.section === 'location'
+              ? `Recorded location for "${basePayload.title}": Floor ${basePayload.floor} · Rack ${basePayload.rack} · Shelf ${basePayload.shelf}.`
+              : `Updated metadata for "${basePayload.title}".`,
         });
       }
-      setFormDialog({ open: false, mode: 'create', book: null });
+      setFormDialog({ open: false, mode: 'create', section: 'metadata', book: null });
       refreshList();
     } catch (err) {
       const parsed = normalizeApiError(err, 'Could not save book.');
@@ -252,7 +315,7 @@ export default function AdminBooksPage() {
       await archiveBook(archiveDialog.book.id);
       showToast({
         title: 'Book archived',
-        description: `"${archiveDialog.book.title}" has been soft-archived.`,
+        description: `"${archiveDialog.book.title}" is now hidden from student searches while historical loan records remain preserved.`,
       });
       setArchiveDialog({ open: false, book: null });
       refreshList();
@@ -263,20 +326,76 @@ export default function AdminBooksPage() {
     }
   }
 
+  const locationPreview = `Floor ${formValues.floor.trim() || '—'} · Rack ${formValues.rack.trim() || '—'} · Shelf ${formValues.shelf.trim() || '—'}`;
+  const isLocationFocus = formDialog.mode === 'edit' && formDialog.section === 'location';
+
   return (
     <AppShell>
       <div className="space-y-6">
         <PageHeader
-          eyebrow="Librarian Inventory"
-          title="Manage Catalogue &amp; Stock"
-          description="Add books, edit metadata, adjust copy quantities safely, and soft-archive retired editions."
+          eyebrow="Books &amp; Locations"
+          title="Catalogue, Shelf Locations &amp; Stock"
+          description="Add books, edit physical shelf locations separately from copy stock counts, adjust stock safely, and archive retired titles."
           actions={
             <Button onClick={openCreateDialog}>
               <Plus className="h-4 w-4" />
-              Add Book
+              Add book
             </Button>
           }
         />
+
+        {summary && (
+          <div className="grid gap-3 rounded-[10px] border border-[#E3E1D9] bg-[#F0EFE9]/60 p-4 sm:grid-cols-3 lg:grid-cols-6">
+            <div>
+              <p className="text-[11px] font-semibold uppercase tracking-[0.06em] text-[#5A625D]">
+                Active Titles
+              </p>
+              <p className="mt-0.5 text-lg font-semibold text-[#202622] tabular-nums">
+                {summary.activeTitles}
+              </p>
+            </div>
+            <div>
+              <p className="text-[11px] font-semibold uppercase tracking-[0.06em] text-[#5A625D]">
+                Archived Titles
+              </p>
+              <p className="mt-0.5 text-lg font-semibold text-[#5A625D] tabular-nums">
+                {summary.archivedTitles ?? 0}
+              </p>
+            </div>
+            <div>
+              <p className="text-[11px] font-semibold uppercase tracking-[0.06em] text-[#5A625D]">
+                Total Copies (Active)
+              </p>
+              <p className="mt-0.5 text-lg font-semibold text-[#202622] tabular-nums">
+                {summary.totalCopies}
+              </p>
+            </div>
+            <div>
+              <p className="text-[11px] font-semibold uppercase tracking-[0.06em] text-[#5A625D]">
+                Available Copies
+              </p>
+              <p className="mt-0.5 text-lg font-semibold text-[#265B43] tabular-nums">
+                {summary.availableCopies}
+              </p>
+            </div>
+            <div>
+              <p className="text-[11px] font-semibold uppercase tracking-[0.06em] text-[#5A625D]">
+                On Loan
+              </p>
+              <p className="mt-0.5 text-lg font-semibold text-[#202622] tabular-nums">
+                {summary.onLoanCopies}
+              </p>
+            </div>
+            <div>
+              <p className="text-[11px] font-semibold uppercase tracking-[0.06em] text-[#5A625D]">
+                Held for Collection
+              </p>
+              <p className="mt-0.5 text-lg font-semibold text-[#B68D57] tabular-nums">
+                {summary.heldForCollectionCopies}
+              </p>
+            </div>
+          </div>
+        )}
 
         {/* Controls */}
         <div className="grid gap-3 rounded-[10px] border border-[#E3E1D9] bg-white p-4 md:grid-cols-12 md:items-center">
@@ -284,7 +403,7 @@ export default function AdminBooksPage() {
             <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[#5A625D]" />
             <Input
               type="search"
-              aria-label="Search inventory"
+              aria-label="Search books and locations"
               placeholder="Search title, author, ISBN, or tag..."
               value={queryInput}
               onChange={(e) => {
@@ -296,7 +415,7 @@ export default function AdminBooksPage() {
           </div>
           <div className="md:col-span-3">
             <Select
-              aria-label="Filter category"
+              aria-label="Filter subject"
               value={category}
               onChange={(e) => {
                 setLoading(true);
@@ -304,7 +423,7 @@ export default function AdminBooksPage() {
                 setPage(0);
               }}
             >
-              <option value="">All categories</option>
+              <option value="">All subjects</option>
               {categories.map((cat) => (
                 <option key={cat} value={cat}>
                   {cat}
@@ -324,17 +443,14 @@ export default function AdminBooksPage() {
                 }}
                 className="h-4 w-4 rounded border-[#CFCBC0] accent-[#263F35]"
               />
-              Include archived titles
+              Show archived stock
             </label>
           </div>
         </div>
 
         {/* Table / States */}
         {error ? (
-          <ErrorState
-            message={error}
-            onRetry={refreshList}
-          />
+          <ErrorState message={error} onRetry={refreshList} />
         ) : loading ? (
           <div className="space-y-3 rounded-[10px] border border-[#E3E1D9] bg-white p-4">
             {[1, 2, 3, 4, 5].map((n) => (
@@ -344,8 +460,8 @@ export default function AdminBooksPage() {
         ) : pageData.items.length === 0 ? (
           <EmptyState
             title="No books match this filter"
-            description="Try clearing the search query or add a new book to the catalogue."
-            actionLabel="Add Book"
+            description="Try clearing your search or subject filter, or add a new book to the catalogue."
+            actionLabel="Add book"
             onAction={openCreateDialog}
           />
         ) : (
@@ -354,9 +470,9 @@ export default function AdminBooksPage() {
               <TableHeader>
                 <TableRow>
                   <TableHead>Book</TableHead>
-                  <TableHead>Category</TableHead>
-                  <TableHead>Location</TableHead>
-                  <TableHead>Inventory</TableHead>
+                  <TableHead>Subject</TableHead>
+                  <TableHead>Physical Location</TableHead>
+                  <TableHead>Availability</TableHead>
                   <TableHead className="text-right">Actions</TableHead>
                 </TableRow>
               </TableHeader>
@@ -373,12 +489,15 @@ export default function AdminBooksPage() {
                           size="sm"
                         />
                         <div>
-                          <Link
-                            to={`/app/books/${book.id}`}
-                            className="font-medium text-[#202622] hover:text-[#263F35] hover:underline"
-                          >
-                            {book.title}
-                          </Link>
+                          <div className="flex flex-wrap items-center gap-2">
+                            <Link
+                              to={`/app/books/${book.id}`}
+                              className="font-medium text-[#202622] hover:text-[#263F35] hover:underline"
+                            >
+                              {book.title}
+                            </Link>
+                            {book.archived && <Badge variant="neutral">Archived</Badge>}
+                          </div>
                           <p className="text-xs text-[#5A625D]">
                             {book.author}
                             {book.isbn ? ` · ISBN ${book.isbn}` : ''}
@@ -388,7 +507,7 @@ export default function AdminBooksPage() {
                     </TableCell>
                     <TableCell className="text-xs text-[#5A625D]">{book.category}</TableCell>
                     <TableCell className="font-mono text-xs text-[#5A625D]">
-                      F{book.floor} · {book.rack} · {book.shelf}
+                      Floor {book.floor} · {book.rack} · {book.shelf}
                     </TableCell>
                     <TableCell>
                       <AvailabilityBadge
@@ -403,10 +522,19 @@ export default function AdminBooksPage() {
                           variant="outline"
                           size="sm"
                           disabled={book.archived}
-                          onClick={() => openEditDialog(book)}
+                          onClick={() => openEditDialog(book, 'location')}
+                        >
+                          <MapPin className="h-3.5 w-3.5 text-[#B68D57]" />
+                          Edit shelf location
+                        </Button>
+                        <Button
+                          variant="outline"
+                          size="sm"
+                          disabled={book.archived}
+                          onClick={() => openEditDialog(book, 'metadata')}
                         >
                           <Edit3 className="h-3.5 w-3.5" />
-                          Edit
+                          Edit details
                         </Button>
                         <Button
                           variant="outline"
@@ -453,24 +581,92 @@ export default function AdminBooksPage() {
           </>
         )}
 
-        {/* Create / Edit Book Dialog */}
+        {/* Create / Edit Book & Physical Location Dialog */}
         <Dialog
           open={formDialog.open}
-          onClose={() => !submitting && setFormDialog({ open: false, mode: 'create', book: null })}
-          title={formDialog.mode === 'create' ? 'Add New Book' : 'Edit Book Metadata'}
+          onClose={() =>
+            !submitting &&
+            setFormDialog({ open: false, mode: 'create', section: 'metadata', book: null })
+          }
+          title={
+            formDialog.mode === 'create'
+              ? 'Add New Book'
+              : isLocationFocus
+                ? `Edit Shelf Location — ${formDialog.book?.title || ''}`
+                : `Edit Book Details — ${formDialog.book?.title || ''}`
+          }
           description={
             formDialog.mode === 'create'
-              ? 'Create a catalogue volume with physical shelf coordinates and initial copy stock.'
-              : 'Update descriptive metadata and shelf coordinates. Copy counts are adjusted separately via Stock.'
+              ? 'Enter book metadata, initial physical location, and initial copy stock.'
+              : 'Update recorded shelf coordinates or book details. Total copies, available copies, active loans, and reservations remain unchanged.'
           }
           maxWidth="max-w-2xl"
         >
           {formError && (
-            <Alert variant="destructive" className="mb-4">
+            <Alert variant="destructive" className="mb-4" role="alert">
               <AlertDescription>{formError}</AlertDescription>
             </Alert>
           )}
           <form onSubmit={handleSaveBook} className="space-y-4">
+            {/* Highlighted Physical Location Section */}
+            <div
+              className={cn(
+                'space-y-3 rounded-lg border p-4',
+                isLocationFocus
+                  ? 'border-[#263F35] bg-[#F4EDE2]/60'
+                  : 'border-[#E3E1D9] bg-[#F7F6F2]'
+              )}
+            >
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="flex items-center gap-1.5 text-xs font-semibold uppercase tracking-[0.06em] text-[#202622]">
+                  <MapPin className="h-3.5 w-3.5 text-[#B68D57]" />
+                  Physical location
+                </div>
+                <span className="font-mono text-xs font-medium text-[#263F35]">
+                  {locationPreview}
+                </span>
+              </div>
+
+              <div className="grid gap-3 sm:grid-cols-3">
+                <div className="space-y-1">
+                  <Label htmlFor="book-floor">Floor *</Label>
+                  <Input
+                    ref={floorInputRef}
+                    id="book-floor"
+                    placeholder="e.g. 1 or Ground"
+                    value={formValues.floor}
+                    onChange={(e) => setFormValues((v) => ({ ...v, floor: e.target.value }))}
+                    required
+                  />
+                </div>
+                <div className="space-y-1">
+                  <Label htmlFor="book-rack">Rack *</Label>
+                  <Input
+                    id="book-rack"
+                    placeholder="e.g. PR-01"
+                    value={formValues.rack}
+                    onChange={(e) => setFormValues((v) => ({ ...v, rack: e.target.value }))}
+                    required
+                  />
+                </div>
+                <div className="space-y-1">
+                  <Label htmlFor="book-shelf">Shelf *</Label>
+                  <Input
+                    id="book-shelf"
+                    placeholder="e.g. A"
+                    value={formValues.shelf}
+                    onChange={(e) => setFormValues((v) => ({ ...v, shelf: e.target.value }))}
+                    required
+                  />
+                </div>
+              </div>
+
+              <p className="text-[11px] leading-relaxed text-[#5A625D]">
+                Saving updates only the recorded catalogue coordinates; staff still physically move
+                volumes between shelves. All other book metadata stays intact.
+              </p>
+            </div>
+
             <div className="grid gap-4 sm:grid-cols-2">
               <div className="space-y-1.5">
                 <Label htmlFor="book-title">Title *</Label>
@@ -500,7 +696,7 @@ export default function AdminBooksPage() {
 
             <div className="grid gap-4 sm:grid-cols-2">
               <div className="space-y-1.5">
-                <Label htmlFor="book-category">Category *</Label>
+                <Label htmlFor="book-category">Subject / Category *</Label>
                 <Input
                   id="book-category"
                   placeholder="e.g. Programming"
@@ -517,12 +713,15 @@ export default function AdminBooksPage() {
                   value={formValues.isbn}
                   onChange={(e) => setFormValues((v) => ({ ...v, isbn: e.target.value }))}
                 />
+                {fieldErrors.isbn && (
+                  <p className="text-xs text-[#B42318]">{fieldErrors.isbn}</p>
+                )}
               </div>
             </div>
 
             <div className="grid gap-4 sm:grid-cols-2">
               <div className="space-y-1.5">
-                <Label htmlFor="book-tags">Tags (comma-separated, max 10)</Label>
+                <Label htmlFor="book-tags">Tags (comma-separated, optional)</Label>
                 <Input
                   id="book-tags"
                   placeholder="java, oop, systems"
@@ -542,54 +741,20 @@ export default function AdminBooksPage() {
               </div>
             </div>
 
-            <div className="grid gap-4 sm:grid-cols-4">
-              <div className="space-y-1.5">
-                <Label htmlFor="book-floor">Floor *</Label>
+            {formDialog.mode === 'create' && (
+              <div className="max-w-xs space-y-1.5">
+                <Label htmlFor="book-copies">Total copies *</Label>
                 <Input
-                  id="book-floor"
-                  placeholder="1"
-                  value={formValues.floor}
-                  onChange={(e) => setFormValues((v) => ({ ...v, floor: e.target.value }))}
+                  id="book-copies"
+                  type="number"
+                  min="0"
+                  max="1000"
+                  value={formValues.totalCopies}
+                  onChange={(e) => setFormValues((v) => ({ ...v, totalCopies: e.target.value }))}
                   required
                 />
               </div>
-              <div className="space-y-1.5">
-                <Label htmlFor="book-rack">Rack *</Label>
-                <Input
-                  id="book-rack"
-                  placeholder="PR-01"
-                  value={formValues.rack}
-                  onChange={(e) => setFormValues((v) => ({ ...v, rack: e.target.value }))}
-                  required
-                />
-              </div>
-              <div className="space-y-1.5">
-                <Label htmlFor="book-shelf">Shelf *</Label>
-                <Input
-                  id="book-shelf"
-                  placeholder="A"
-                  value={formValues.shelf}
-                  onChange={(e) => setFormValues((v) => ({ ...v, shelf: e.target.value }))}
-                  required
-                />
-              </div>
-              {formDialog.mode === 'create' && (
-                <div className="space-y-1.5">
-                  <Label htmlFor="book-copies">Total Copies *</Label>
-                  <Input
-                    id="book-copies"
-                    type="number"
-                    min="0"
-                    max="1000"
-                    value={formValues.totalCopies}
-                    onChange={(e) =>
-                      setFormValues((v) => ({ ...v, totalCopies: e.target.value }))
-                    }
-                    required
-                  />
-                </div>
-              )}
-            </div>
+            )}
 
             <div className="space-y-1.5">
               <Label htmlFor="book-desc">Description *</Label>
@@ -604,7 +769,9 @@ export default function AdminBooksPage() {
             <div className="flex justify-end gap-2 border-t border-[#E3E1D9] pt-4">
               <Button
                 variant="outline"
-                onClick={() => setFormDialog({ open: false, mode: 'create', book: null })}
+                onClick={() =>
+                  setFormDialog({ open: false, mode: 'create', section: 'metadata', book: null })
+                }
                 disabled={submitting}
               >
                 Cancel
@@ -613,8 +780,10 @@ export default function AdminBooksPage() {
                 {submitting
                   ? 'Saving...'
                   : formDialog.mode === 'create'
-                    ? 'Create Book'
-                    : 'Save Changes'}
+                    ? 'Add book'
+                    : isLocationFocus
+                      ? 'Save location'
+                      : 'Save changes'}
               </Button>
             </div>
           </form>
@@ -625,25 +794,31 @@ export default function AdminBooksPage() {
           open={stockDialog.open}
           onClose={() => !submitting && setStockDialog({ open: false, book: null })}
           title="Adjust Copy Stock"
-          description={stockDialog.book ? `Updating stock for "${stockDialog.book.title}".` : ''}
+          description={
+            stockDialog.book
+              ? `Adjust physical total copy stock for "${stockDialog.book.title}".`
+              : ''
+          }
         >
           {stockError && (
-            <Alert variant="destructive" className="mb-4">
+            <Alert variant="destructive" className="mb-4" role="alert">
               <AlertDescription>{stockError}</AlertDescription>
             </Alert>
           )}
           {stockDialog.book && (
             <form onSubmit={handleAdjustStock} className="space-y-4">
               <div className="rounded-lg border border-[#E3E1D9] bg-[#F7F6F2] p-3 text-xs text-[#5A625D] tabular-nums">
-                Current total: <strong className="text-[#202622]">{stockDialog.book.totalCopies}</strong> ·
-                Allocated:{' '}
+                Current total:{' '}
+                <strong className="text-[#202622]">{stockDialog.book.totalCopies}</strong> ·
+                Allocated (on loan or held):{' '}
                 <strong className="text-[#202622]">
                   {stockDialog.book.totalCopies - stockDialog.book.availableCopies}
                 </strong>{' '}
-                · Available: <strong className="text-[#202622]">{stockDialog.book.availableCopies}</strong>
+                · Available:{' '}
+                <strong className="text-[#202622]">{stockDialog.book.availableCopies}</strong>
               </div>
               <div className="space-y-1.5">
-                <Label htmlFor="adjust-total-copies">New Total Copies (0–1000)</Label>
+                <Label htmlFor="adjust-total-copies">New total copies (0–1000) *</Label>
                 <Input
                   id="adjust-total-copies"
                   type="number"
@@ -653,6 +828,9 @@ export default function AdminBooksPage() {
                   onChange={(e) => setStockTotal(e.target.value)}
                   required
                 />
+                <p className="text-[11px] text-[#5A625D]">
+                  Cannot be lowered below currently loaned or held copies.
+                </p>
               </div>
               <div className="flex justify-end gap-2 border-t border-[#E3E1D9] pt-4">
                 <Button
@@ -663,7 +841,7 @@ export default function AdminBooksPage() {
                   Cancel
                 </Button>
                 <Button type="submit" disabled={submitting}>
-                  {submitting ? 'Updating...' : 'Update Stock'}
+                  {submitting ? 'Saving...' : 'Save stock'}
                 </Button>
               </div>
             </form>
@@ -675,18 +853,18 @@ export default function AdminBooksPage() {
           open={archiveDialog.open}
           onClose={() => !submitting && setArchiveDialog({ open: false, book: null })}
           title="Archive Book"
-          description="Soft archiving hides this title from student catalogue searches while preserving historical references."
+          description="Soft archiving hides this title from student catalogue searches while preserving historical loan and analytics records."
         >
           {archiveError && (
-            <Alert variant="destructive" className="mb-4">
+            <Alert variant="destructive" className="mb-4" role="alert">
               <AlertDescription>{archiveError}</AlertDescription>
             </Alert>
           )}
           {archiveDialog.book && (
             <div className="space-y-4">
               <p className="text-sm text-[#202622]">
-                Are you sure you want to archive{' '}
-                <strong>{archiveDialog.book.title}</strong>?
+                Archive <strong>{archiveDialog.book.title}</strong>? Active loans or ready
+                reservation holds must be cleared first.
               </p>
               <div className="flex justify-end gap-2 border-t border-[#E3E1D9] pt-4">
                 <Button
@@ -701,7 +879,7 @@ export default function AdminBooksPage() {
                   onClick={handleArchiveBook}
                   disabled={submitting}
                 >
-                  {submitting ? 'Archiving...' : 'Confirm Archive'}
+                  {submitting ? 'Archiving...' : 'Archive book'}
                 </Button>
               </div>
             </div>

@@ -148,6 +148,11 @@ export async function fetchBookCategories(signal) {
   return response.data;
 }
 
+export async function fetchCatalogueSummary(signal) {
+  const response = await apiClient.get('/books/summary', { signal });
+  return response.data;
+}
+
 export async function fetchBookById(id, signal) {
   const response = await apiClient.get(`/books/${encodeURIComponent(id)}`, { signal });
   return response.data;

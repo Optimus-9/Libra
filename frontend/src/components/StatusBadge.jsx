@@ -1,18 +1,30 @@
+import { Archive, BookmarkCheck, Check, Clock, AlertTriangle } from 'lucide-react';
 import { Badge } from '@/components/ui/badge';
 import { formatCurrencyPaise } from '@/lib/formatters';
 
 function AvailabilityBadge({ availableCopies, totalCopies, archived }) {
   if (archived) {
-    return <Badge variant="neutral">Archived</Badge>;
+    return (
+      <Badge variant="neutral">
+        <Archive className="h-3 w-3" />
+        Archived
+      </Badge>
+    );
   }
   if (availableCopies > 0) {
     return (
       <Badge variant="success" className="tabular-nums">
+        <Check className="h-3 w-3" />
         {availableCopies} of {totalCopies} available
       </Badge>
     );
   }
-  return <Badge variant="warning">Out of stock</Badge>;
+  return (
+    <Badge variant="warning">
+      <Clock className="h-3 w-3" />
+      No copies available
+    </Badge>
+  );
 }
 
 function MatchBadge({ matchType }) {
@@ -34,14 +46,25 @@ function LoanStatusBadge({ loan }) {
   if (loan.overdue) {
     return (
       <Badge variant="destructive" className="tabular-nums">
+        <AlertTriangle className="h-3 w-3" />
         Overdue · {loan.overdueDays}d
       </Badge>
     );
   }
   if (loan.dueSoon) {
-    return <Badge variant="warning">Due soon</Badge>;
+    return (
+      <Badge variant="warning">
+        <Clock className="h-3 w-3" />
+        Due soon
+      </Badge>
+    );
   }
-  return <Badge variant="success">Active</Badge>;
+  return (
+    <Badge variant="success">
+      <Check className="h-3 w-3" />
+      Active
+    </Badge>
+  );
 }
 
 function FineStatusBadge({ loan }) {
@@ -70,25 +93,31 @@ function FineStatusBadge({ loan }) {
   );
 }
 
-export { AvailabilityBadge, FineStatusBadge, LoanStatusBadge, MatchBadge, ReservationStatusBadge };
-
 function ReservationStatusBadge({ status, waitingPosition }) {
   if (!status) return null;
   if (status === 'READY') {
-    return <Badge variant="success">Ready for pickup</Badge>;
+    return (
+      <Badge variant="success">
+        <BookmarkCheck className="h-3 w-3" />
+        Ready to collect
+      </Badge>
+    );
   }
   if (status === 'WAITING') {
     return (
       <Badge variant="warning" className="tabular-nums">
+        <Clock className="h-3 w-3" />
         {waitingPosition ? `Waiting · #${waitingPosition}` : 'Waiting'}
       </Badge>
     );
   }
   if (status === 'FULFILLED') {
-    return <Badge variant="primary">Issued</Badge>;
+    return <Badge variant="primary">Collected</Badge>;
   }
   if (status === 'EXPIRED') {
     return <Badge variant="destructive">Expired</Badge>;
   }
   return <Badge variant="neutral">Cancelled</Badge>;
 }
+
+export { AvailabilityBadge, FineStatusBadge, LoanStatusBadge, MatchBadge, ReservationStatusBadge };

@@ -1,5 +1,5 @@
-import { useEffect, useState } from 'react';
-import { Link } from 'react-router-dom';
+import { useCallback, useEffect, useState } from 'react';
+import { Link, useSearchParams } from 'react-router-dom';
 import {
   AlertTriangle,
   ArrowLeftRight,
@@ -59,8 +59,12 @@ const FILTER_TABS = [
 
 export default function AdminLoansPage() {
   const { showToast } = useToast();
+  const [searchParams, setSearchParams] = useSearchParams();
 
-  const [filterTab, setFilterTab] = useState('ACTIVE');
+  const initialTab = searchParams.get('tab');
+  const [filterTab, setFilterTab] = useState(
+    FILTER_TABS.some((t) => t.key === initialTab) ? initialTab : 'ACTIVE'
+  );
   const [queryInput, setQueryInput] = useState('');
   const [debouncedQuery, setDebouncedQuery] = useState('');
   const [page, setPage] = useState(0);
@@ -158,7 +162,7 @@ export default function AdminLoansPage() {
     setReloadKey((k) => k + 1);
   }
 
-  async function openIssueModal() {
+  const openIssueModal = useCallback(async (preferredStudentId = '') => {
     setIssueError('');
     setSelectedStudentId('');
     setSelectedBookId('');
@@ -173,14 +177,42 @@ export default function AdminLoansPage() {
       const bookList = (booksPage.items || []).map((entry) => entry.book);
       setStudents(studentList);
       setAvailableBooks(bookList);
-      if (studentList.length > 0) setSelectedStudentId(studentList[0].id);
+      if (preferredStudentId && studentList.some((s) => s.id === preferredStudentId)) {
+        setSelectedStudentId(preferredStudentId);
+      } else if (studentList.length > 0) {
+        setSelectedStudentId(studentList[0].id);
+      }
       if (bookList.length > 0) setSelectedBookId(bookList[0].id);
     } catch (err) {
       setIssueError(normalizeApiError(err, 'Could not load student or book options.').message);
     } finally {
       setOptionsLoading(false);
     }
-  }
+  }, []);
+
+  useEffect(() => {
+    const action = searchParams.get('action');
+    const stuId = searchParams.get('studentId') || '';
+    const tabParam = searchParams.get('tab');
+    if (action === 'issue' || (tabParam && FILTER_TABS.some((t) => t.key === tabParam))) {
+      const timer = window.setTimeout(() => {
+        if (tabParam && FILTER_TABS.some((t) => t.key === tabParam)) {
+          setFilterTab(tabParam);
+          setPage(0);
+        }
+        if (action === 'issue') {
+          openIssueModal(stuId);
+        }
+        const next = new URLSearchParams(searchParams);
+        next.delete('action');
+        next.delete('studentId');
+        next.delete('tab');
+        setSearchParams(next, { replace: true });
+      }, 0);
+      return () => window.clearTimeout(timer);
+    }
+    return undefined;
+  }, [searchParams, setSearchParams, openIssueModal]);
 
   async function handleIssueSubmit(e) {
     e.preventDefault();
@@ -273,13 +305,13 @@ export default function AdminLoansPage() {
     <AppShell>
       <div className="space-y-6">
         <PageHeader
-          eyebrow="Circulation Desk"
-          title="Loans, Returns &amp; Fines"
-          description="Issue available volumes to active students, process desk returns atomically, and track overdue fine settlements."
+          eyebrow="Issue &amp; Return"
+          title="Circulation Desk: Loans, Returns &amp; Fines"
+          description="Select student and book → review availability &amp; limits → issue or record returns. Overdue fines accrue at ₹5 per day and are settled offline at the desk."
           actions={
-            <Button onClick={openIssueModal}>
+            <Button onClick={() => openIssueModal()}>
               <Plus className="h-4 w-4" />
-              Issue Book
+              Issue book
             </Button>
           }
         />
@@ -455,7 +487,7 @@ export default function AdminLoansPage() {
                             }}
                           >
                             <RotateCcw className="h-3.5 w-3.5" />
-                            Return Book
+                            Record return
                           </Button>
                         )}
                         {loan.status === 'RETURNED' &&
@@ -470,7 +502,7 @@ export default function AdminLoansPage() {
                               }}
                             >
                               <CheckCircle2 className="h-3.5 w-3.5 text-[#265B43]" />
-                              Settle Fine
+                              Mark fine settled
                             </Button>
                           )}
                       </div>
@@ -566,7 +598,7 @@ export default function AdminLoansPage() {
                   type="submit"
                   disabled={submitting || !selectedStudentId || !selectedBookId}
                 >
-                  {submitting ? 'Issuing...' : 'Confirm Issue'}
+                  {submitting ? 'Issuing...' : 'Issue book'}
                 </Button>
               </div>
             </form>
@@ -577,8 +609,8 @@ export default function AdminLoansPage() {
         <Dialog
           open={returnDialog.open}
           onClose={() => !submitting && setReturnDialog({ open: false, loan: null })}
-          title="Confirm Book Return"
-          description="Verify physical condition before restoring copy inventory and finalizing any overdue fine."
+          title="Record Book Return"
+          description="Verify physical copy condition before restoring copy availability and freezing any overdue fine."
         >
           {returnError && (
             <Alert variant="destructive" className="mb-4">
@@ -616,7 +648,7 @@ export default function AdminLoansPage() {
                   Cancel
                 </Button>
                 <Button onClick={handleConfirmReturn} disabled={submitting}>
-                  {submitting ? 'Processing...' : 'Confirm Return'}
+                  {submitting ? 'Recording...' : 'Record return'}
                 </Button>
               </div>
             </div>
@@ -659,7 +691,7 @@ export default function AdminLoansPage() {
                   Cancel
                 </Button>
                 <Button onClick={handleConfirmRenew} disabled={submitting}>
-                  {submitting ? 'Renewing...' : 'Confirm Renewal'}
+                  {submitting ? 'Renewing...' : 'Renew (+7 days)'}
                 </Button>
               </div>
             </div>
@@ -670,8 +702,8 @@ export default function AdminLoansPage() {
         <Dialog
           open={settleDialog.open}
           onClose={() => !submitting && setSettleDialog({ open: false, loan: null })}
-          title="Mark Fine Settled"
-          description="Confirm that the assessed overdue fine has been cleared at the library desk."
+          title="Mark Fine as Settled"
+          description="Records an offline fine settlement collected in person at the library desk (no online payment is processed)."
         >
           {settleError && (
             <Alert variant="destructive" className="mb-4">
@@ -697,7 +729,7 @@ export default function AdminLoansPage() {
                   Cancel
                 </Button>
                 <Button onClick={handleConfirmSettleFine} disabled={submitting}>
-                  {submitting ? 'Recording...' : 'Confirm Settlement'}
+                  {submitting ? 'Recording...' : 'Mark fine as settled'}
                 </Button>
               </div>
             </div>

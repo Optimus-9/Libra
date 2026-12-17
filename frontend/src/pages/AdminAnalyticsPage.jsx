@@ -68,7 +68,7 @@ export default function AdminAnalyticsPage() {
     <AppShell>
       <div className="space-y-8">
         <PageHeader
-          eyebrow="Librarian Analytics"
+          eyebrow="Analytics"
           title="Circulation Trends &amp; Collection Demand"
           description="Server-computed collection utilization, seven-day issue activity, category demand, and all-time popular titles."
           actions={
@@ -76,11 +76,11 @@ export default function AdminAnalyticsPage() {
               <Link to="/admin/loans">
                 <Button variant="outline">
                   <ArrowLeftRight className="h-4 w-4" />
-                  Circulation Desk
+                  Issue &amp; return
                 </Button>
               </Link>
               <Link to="/admin/dashboard">
-                <Button>Dashboard Overview</Button>
+                <Button>Overview</Button>
               </Link>
             </>
           }
@@ -107,7 +107,7 @@ export default function AdminAnalyticsPage() {
               <StatCard
                 label="Available / Total Copies"
                 value={loading ? '—' : `${analytics.availableCopies} / ${analytics.totalCopies}`}
-                caption={`${analytics.borrowedCopies} currently checked out`}
+                caption={`${analytics.borrowedCopies} on loan · ${analytics.heldCopies ?? 0} held`}
                 icon={Layers}
               />
               <StatCard

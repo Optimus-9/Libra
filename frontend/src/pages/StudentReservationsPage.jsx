@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useNavigate } from 'react-router-dom';
 import { BookmarkCheck, Clock, Library, Trash2 } from 'lucide-react';
 import {
   cancelReservation,
@@ -33,6 +33,7 @@ const TABS = [
 ];
 
 export default function StudentReservationsPage() {
+  const navigate = useNavigate();
   const { showToast } = useToast();
   const [tab, setTab] = useState('ACTIVE');
   const [reservations, setReservations] = useState([]);
@@ -104,18 +105,37 @@ export default function StudentReservationsPage() {
     <AppShell>
       <div className="space-y-6">
         <PageHeader
-          eyebrow="Hold &amp; Queue Desk"
-          title="My Reservations"
-          description="Track FIFO queue positions for checked-out books and collect READY holds within the 48-hour pickup window."
+          eyebrow="My Reservations"
+          title="My Reservations &amp; Queue Status"
+          description="Monitor your waiting queue positions on out-of-stock books and collect ready holds at the library desk within the 48-hour window."
           actions={
             <Link to="/app/books">
               <Button variant="outline">
                 <Library className="h-4 w-4" />
-                Browse Catalogue
+                Find books
               </Button>
             </Link>
           }
         />
+
+        <div className="grid gap-3 rounded-[10px] border border-[#E3E1D9] bg-[#F0EFE9]/60 p-4 text-xs text-[#5A625D] sm:grid-cols-2 lg:grid-cols-4">
+          <div>
+            <p className="font-semibold text-[#202622]">Waiting</p>
+            <p className="mt-0.5">In the queue; no copy allocated yet.</p>
+          </div>
+          <div>
+            <p className="font-semibold text-[#265B43]">Ready to collect</p>
+            <p className="mt-0.5">A returned copy is held at the desk (48h window).</p>
+          </div>
+          <div>
+            <p className="font-semibold text-[#263F35]">Collected</p>
+            <p className="mt-0.5">Reservation fulfilled and converted to an active loan.</p>
+          </div>
+          <div>
+            <p className="font-semibold text-[#8E1C13]">Cancelled / Expired</p>
+            <p className="mt-0.5">No active pickup hold remains for this request.</p>
+          </div>
+        </div>
 
         <div className="grid gap-4 sm:grid-cols-3">
           <StatCard
@@ -174,10 +194,8 @@ export default function StudentReservationsPage() {
           <EmptyState
             title={tab === 'ACTIVE' ? 'No active reservations' : 'No reservation history yet'}
             description="When a book in the catalogue has zero free copies on shelf, open its page to join the waiting queue."
-            actionLabel="Browse Catalogue"
-            onAction={() => {
-              window.location.hash = '#/app/books';
-            }}
+            actionLabel="Find books"
+            onAction={() => navigate('/app/books')}
           />
         ) : (
           <Table>
@@ -279,7 +297,7 @@ export default function StudentReservationsPage() {
                   Keep Reservation
                 </Button>
                 <Button variant="destructive" onClick={handleConfirmCancel} disabled={submitting}>
-                  {submitting ? 'Cancelling...' : 'Confirm Cancel'}
+                  {submitting ? 'Cancelling...' : 'Cancel reservation'}
                 </Button>
               </div>
             </div>
