@@ -1,23 +1,23 @@
 # Libra — Architectural & Technical Decisions
 
-This log records every environment adaptation, dependency pin, and clarification made during development.
+This log records key architectural choices, environment adaptations, and dependency pins in the Libra system.
 
 ---
 
 ## D-001: Installed JDK 26.0.2 Runtime with Java 21 Compilation Target
 
-- **Context**: specifies Java 21 LTS, and the project requirement mandates Java 21 as the compilation target. Inspection of the local machine found Oracle JDK `26.0.2` installed at `C:\Program Files\Java\jdk-26.0.2`, no JDK 21 installation present, `JAVA_HOME` unset, and `PATH` pointing to `C:\Program Files\Common Files\Oracle\Java\javapath\java.exe` (which hangs inside the sandboxed terminal).
-- **Decision**: Pin `<java.version>21</java.version>` and `<maven.compiler.release>21</maven.compiler.release>` in `backend/pom.xml` so compiled bytecode strictly targets Java 21, while executing Maven Wrapper (`.\mvnw.cmd`) and the local JVM with `JAVA_HOME=C:\Program Files\Java\jdk-26.0.2`.
+- **Context**: Java 21 LTS is the mandated compilation target. On developer workstations with newer JDKs (such as Oracle JDK `26.0.2`), Oracle's default `javapath` shim can bypass explicit `JAVA_HOME` selection unless configured directly.
+- **Decision**: Pin `<java.version>21</java.version>` and `<maven.compiler.release>21</maven.compiler.release>` in `backend/pom.xml` so compiled bytecode strictly targets Java 21, while configuring `JAVA_HOME` explicitly when invoking Maven Wrapper (`.\mvnw.cmd`).
 - **Rationale**: Preserves strict Java 21 language/bytecode compliance for academic grading and deployment containers without requiring manual JDK downgrade on the developer workstation.
 
 ## D-002: Spring Boot 4.1.3 Modular Starters & MongoDB Property Prefix
 
-- **Context**: Spring Boot `4.1.3` is specified in `the project specification`. `start.spring.io`'s metadata API uses ID `4.1.3.RELEASE`, whereas Maven Central publishes the parent POM under `<version>4.1.3</version>`. Spring Boot 4 also modularized web/test starters (`spring-boot-starter-webmvc`, `spring-boot-starter-webmvc-test`, `spring-boot-starter-security-test`), upgraded JSON processing to Jackson 3 (`tools.jackson.*`), moved `@WebMvcTest` to `org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest`, and changed the MongoDB URI property to `spring.mongodb.uri`.
+- **Context**: Spring Boot `4.1.3` modularized web and test starters (`spring-boot-starter-webmvc`, `spring-boot-starter-webmvc-test`, `spring-boot-starter-security-test`), upgraded JSON processing to Jackson 3 (`tools.jackson.*`), moved `@WebMvcTest` to `org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest`, and changed the MongoDB URI property to `spring.mongodb.uri`.
 - **Decision**: Pin `spring-boot-starter-parent` to `<version>4.1.3</version>` with Spring Boot 4 modular starter coordinates, Jackson 3 `JsonMapper`, and `spring.mongodb.uri`.
 
 ## D-003: Separation of Application Liveness (`/api/health`) and Database Connectivity (`/api/health/db`)
 
-- **Context**: specifies `GET /api/health` performing a safe database ping (`503` if unavailable), whereas the the system deliverable explicitly calls for a minimal public health-check API plus a separate database connectivity check that does not expose credentials or sensitive configuration. Also, `MONGODB_URI` is not yet configured locally.
+- **Context**: Separating public application liveness from database connectivity probing allows container/platform probes to detect an active JVM without misinterpreting temporary MongoDB network/credential issues, while never leaking database credentials or URIs.
 - **Decision**: Provide both endpoints:
   - `GET /api/health`: Public application liveness check returning `200 OK` `{ "status": "UP", "service": "libra-backend" }`.
   - `GET /api/health/db`: Public, credential-safe database readiness check that verifies `MONGODB_URI` is configured and runs a MongoDB `{ ping: 1 }` command, returning `200 OK` `{ "status": "UP", "database": "reachable" }` or `503 Service Unavailable` `{ "status": "DOWN", "database": "unreachable", "code": "DATABASE_UNAVAILABLE", "message": "..." }` without leaking URIs, cluster names, credentials, or stack traces.
@@ -25,12 +25,12 @@ This log records every environment adaptation, dependency pin, and clarification
 
 ## D-004: Atlas Database Naming (`libra_db`)
 
-- **Context**: uses `libra_dev` / `libra_demo` in sample URIs, while the provisioned Atlas cluster `LibraCluster` uses database `libra_db`.
+- **Context**: Standardize all environment examples and cluster settings on `libra_db` on MongoDB Atlas cluster `LibraCluster`.
 - **Decision**: Standardize `.env.example` and documentation on `libra_db` on `LibraCluster`.
 
 ## D-005: Design Palette, Fonts & shadcn/ui JS Alignment
 
-- **Context**: lists suggested tokens (`#F7F6F1`, `#245B47`) and marks `shadcn/ui` optional. The project design brief explicitly mandates `#F7F6F2` warm off-white background, `#263F35` deep forest green primary, `#B68D57` muted ochre accent, `#202622` ink typography, `Inter` + `Lora` fonts, and `shadcn/ui` components compatible with React + JavaScript.
+- **Context**: Design tokens (`#F7F6F2` warm off-white, `#263F35` deep forest green primary, `#B68D57` muted ochre accent, `#202622` ink typography) paired with local `Inter` + `Lora` typography and `shadcn/ui`-compatible JavaScript UI primitives establish a consistent editorial aesthetic.
 - **Decision**: Standardize `DESIGN.md` and `frontend/src/index.css` on the `#F7F6F2` / `#263F35` / `#B68D57` / `#202622` editorial palette, bundle `@fontsource/inter` and `@fontsource/lora` locally (avoiding external CDN flakiness), and structure `frontend/src/components/ui/` using `shadcn/ui` JS conventions (`components.json` with `tsx: false`, `jsconfig.json`, `tailwindcss` v4 + `@tailwindcss/vite`, `clsx`, `tailwind-merge`, `class-variance-authority`).
 
 ## D-006: Windows PowerShell `npm.cmd` Invocation
@@ -46,7 +46,7 @@ This log records every environment adaptation, dependency pin, and clarification
 
 ## D-008: Domain Mapping, Date Serialization, and Cover Fallbacks
 
-- **Context**: specifies `ShelfLocation` composition inside `Book`, top-level `floor`/`rack`/`shelf` JSON fields in `BookResponse`, ISO `YYYY-MM-DD` `LocalDate` persistence in MongoDB, and optional HTTPS book cover URLs with local fallbacks.
+- **Context**: Physical stack coordinates are encapsulated inside `Book` via the `ShelfLocation` value object, while API clients consume flattened `floor`/`rack`/`shelf` properties and deterministic `ISO_LOCAL_DATE` calendar dates.
 - **Decision**:
   - Persist `ShelfLocation` as a nested value object inside `Book` in MongoDB while flattening `floor`, `rack`, and `shelf` onto `BookResponse` and `CreateBookRequest`/`UpdateBookRequest` DTOs.
   - Register explicit `LocalDate` ↔ `String` (`ISO_LOCAL_DATE`) MongoDB converters in `MongoConfig` so all calendar dates persist deterministically without timezone shifts.
@@ -64,7 +64,7 @@ This log records every environment adaptation, dependency pin, and clarification
 
 ## D-010: Fine Settlement & Circulation Summary Endpoints
 
-- **Context**: specifies tracking assessed fines (`finalFinePaise`) cleanly without payment gateway processing, and reserves full analytics (7-day borrowing trend + top 5 titles)  `/api/analytics`. the system additionally requires fine settlement tracking and live circulation metrics on dashboards.
+- **Context**: Library fine rules assess ₹5 (`500` paise) per overdue calendar day and freeze `finalFinePaise` on return without external payment-gateway dependencies, while dashboards require live circulation totals and desk settlement tracking.
 - **Decision**:
   - Add `fineSettled`, `fineSettledAt`, and `fineSettledBy` fields on `Loan`, initialized to `fineSettled = (finalFinePaise == 0)` upon return and updated transactionally via `POST /api/loans/{id}/settle-fine` (`LIBRARIAN` + CSRF).
   - Add lightweight `GET /api/loans/summary` (`LIBRARIAN`) alongside `GET /api/student/dashboard` (`STUDENT`) so dashboards display real MongoDB-backed circulation and fine totals directly while keeping full `/api/analytics` and `/api/recommendations` cleanly modularized.
@@ -72,7 +72,7 @@ This log records every environment adaptation, dependency pin, and clarification
 
 ## D-011: Quote Surefire Mockito `-javaagent` Path for User Directories Containing Spaces
 
-- **Context**: Running `.\mvnw.cmd clean package` on Windows workstations (`<USER_HOME>\.m2\...`) failed at `maven-surefire-plugin` forked JVM startup (`agent library failed Agent_OnLoad: instrument` / `Process Exit Code: 1`) because the unquoted `-javaagent:${settings.localRepository}/...` argument from D-007 split at the space in the user profile path.
+- **Context**: Running `.\mvnw.cmd clean package` on Windows systems whose user profile directory contains spaces (e.g., `<USER_HOME>\.m2\...`) failed at `maven-surefire-plugin` forked JVM startup (`agent library failed Agent_OnLoad: instrument` / `Process Exit Code: 1`) because an unquoted `-javaagent:${settings.localRepository}/...` argument split on whitespace.
 - **Decision**: Wrap the Surefire `-javaagent` JVM argument in double quotes in `backend/pom.xml` (`"-javaagent:${settings.localRepository}/org/mockito/mockito-core/${mockito.version}/mockito-core-${mockito.version}.jar"`).
 - **Rationale**: Preserves D-007's explicit Mockito agent configuration across Windows and Unix paths containing spaces without changing dependencies or skipping tests.
 
@@ -97,17 +97,17 @@ This log records every environment adaptation, dependency pin, and clarification
 
 ## D-014: Bounded Login Rate Limiting, Single-JAR Static Packaging & Production Guardrails
 
-- **Context**: Production hardening secures the application against login brute-force attacks (Section 10), packages the React SPA cleanly inside the Spring Boot executable JAR with multi-stage Java 21 Docker support, and locks down automatic seeding/password resets in production (`application-prod.properties`).
+- **Context**: Production hardening secures the application against login brute-force attacks, packages the React SPA cleanly inside the Spring Boot executable JAR with multi-stage Java 21 Docker support, and locks down automatic seeding/password resets in production (`application-prod.properties`).
 - **Decision**:
   - **Login Throttling (`LoginRateLimiter`, `LoginRateLimitFilter`, `SecurityConfig`)**: Register `LoginRateLimitFilter` before `UsernamePasswordAuthenticationFilter` (so `CsrfFilter` validates tokens first) enforcing bounded LRU `LinkedHashMap` sliding windows (`maxTrackedEntries = 4096`, `window = 300s`, `maxAttemptsPerAccount = 5`, `maxAttemptsPerIp = 15`). Key IP buckets from `request.getRemoteAddr()` paired safely with Spring Boot `server.forward-headers-strategy=framework` rather than manually parsing spoofable client headers. Return `429 RATE_LIMITED` with `Retry-After`, clear the per-account bucket on valid sign-in while preserving IP throttling against multi-account abuse, and auto-expire windows via injected `Clock` without permanent lockouts.
   - **Production Profile Guards**: Set `libra.seed.enabled=false`, `libra.demo-password-reset=false`, `server.servlet.session.cookie.http-only=true`, `same-site=lax`, `secure=true`, and `timeout=30m` in `application-prod.properties`, and annotate `DemoPasswordResetRunner` with `@Profile("!prod")` so password resets cannot execute under `prod`.
   - **Single-JAR & Docker Packaging**: Ignore `backend/src/main/resources/static/` in `.gitignore` while building the runnable JAR with copied `frontend/dist/*` resources (`BOOT-INF/classes/static/`), retaining `HashRouter` + same-origin `/api` paths, and provide a 3-stage `Dockerfile` (`node:22-alpine`, `eclipse-temurin:21-jdk`, non-root `eclipse-temurin:21-jre`) + `.dockerignore`.
 - **Rationale**: Protects public login endpoints cleanly without introducing external infrastructure or breaking single-node MockMvc slices, keeps generated static bundles out of Git source history, and guarantees Java 21 (`major version: 65`) runtime compatibility.
 
-## D-015: Live Atlas Integration, Isolated Test Database & Publication Cleanup Gate (2026-12-17)
+## D-015: Isolated Atlas Acceptance Testing & Pre-Deployment Network Hardening
 
-- **Context**: Integrating teammate fork `feat/libra-completion` (`6fee208d27bde3552ec0515a2c236e841f6d5e52`) on `integration/final-acceptance` required verifying real MongoDB Atlas transactions, partial unique indexes, concurrency invariants, authenticated desktop/mobile light/dark UI, and single-JAR packaging without risking populated `libra_db` demonstration data, under recurring ISP/CGNAT IP rotations.
+- **Context**: Live verification of real MongoDB Atlas replica-set transactions, partial unique indexes, concurrency invariants, authenticated desktop/mobile light/dark UI, and single-JAR packaging needed to run without risking populated demonstration records in `libra_db`.
 - **Decisions**:
-  - **Isolated `libra_test` Acceptance Partitioning**: Use `libra_db` for non-destructive / reversible UI & analytics checks (`users=13, books=45, loans=61, reservations=0`) and run destructive transaction-rollback, concurrency, 48-hour expiry, fine-settlement, and mutating modal browser checks strictly against isolated `libra_test` fixtures, verifying `totalCopies == availableCopies + activeLoans + readyReservationHolds` and returning `libra_test` to `0` documents afterward.
-  - **Temporary Network Access Exception & Local IP Diagnostics**: After CGNAT IP rotations interrupted live verification repeatedly, an explicit temporary `0.0.0.0/0` IP access rule was authorized strictly for acceptance, while the optional `%LOCALAPPDATA%\Libra\sync-atlas-ip.ps1` utility remains local/outside Git (`atlas-admin.xml` unconfigured fallback is non-blocking `-CheckOnly` diagnostics). Verified that transient DNS64/IPv6 NAT64 routing earlier was ISP-specific, not an application requirement. Removing temporary `0.0.0.0/0` is recorded as a mandatory pre-deployment security gate.
-- **Rationale**: Preserves live database integrity, keeps automation and local security policies cleanly outside the codebase, and prevents accidental public publication of internal development workspace instructions.
+  - **Isolated `libra_test` Acceptance Partitioning**: Use `libra_db` for non-destructive / reversible UI & analytics checks (`13` users, `45` books, `61` loans, `0` reservations) and run destructive transaction-rollback, concurrency, 48-hour expiry, fine-settlement, and mutating modal browser checks strictly against isolated `libra_test` fixtures, verifying `totalCopies == availableCopies + activeLoans + readyReservationHolds` and returning `libra_test` to `0` documents afterward.
+  - **Pre-Deployment Network Access Rule**: Temporary development `0.0.0.0/0` Atlas IP access used to bypass rotating mobile CGNAT IPs during local testing must be removed prior to deployment and restricted to authorized hosting outbound IPs. Verified that earlier IPv6/NAT64 routing was network-specific, not an application requirement.
+- **Rationale**: Preserves live database integrity and production network security posture while confirming true MongoDB replica-set ACID and index invariants.

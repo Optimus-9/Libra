@@ -1,8 +1,8 @@
 # Libra — Testing Report & Live Integration Checklist
 
-## 1. Verified Automated & Offline Checks (Last Run: 2026-12-16)
+## 1. Verified Automated & Offline Checks (Final Regression Run: 2026-12-17)
 
-All offline compilation, unit tests, MockMvc security/controller suites, frontend lint/build, single-JAR asset embedding, and HTTP packaging smoke checks passed after final code edits on branch `feat/libra-completion`:
+All offline compilation, unit tests, MockMvc security/controller suites, frontend lint/build, single-JAR asset embedding, and HTTP packaging smoke checks passed on the verified baseline:
 
 | Verification Suite / Check | Scope & Conditions | Observed Result |
 |---|---|---|

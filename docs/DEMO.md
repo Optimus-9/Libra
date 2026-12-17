@@ -33,7 +33,7 @@ This walkthrough covers all core library, circulation, reservation, recommendati
    - Open any book detail page to inspect physical location (`Floor · Rack · Shelf`) and availability.
 3. **Loans & Reservations (`/#/app/my-loans`, `/#/app/my-reservations`)**:
    - Inspect `ACTIVE` and `RETURNED` tabs with `Asia/Kolkata` calendar due dates and `₹5/day` fines.
-   - Open an unavailable book (`availableCopies == 0`), click **Reserve Book**, verify `WAITING` status with 1-based queue position on `/#/app/my-reservations`, and test cancellation (`DELETE /api/reservations/{id}`).
+   - Open an unavailable book (`availableCopies == 0`), click **Reserve Next Copy**, verify `Waiting` status with 1-based queue position on `/#/app/my-reservations`, and test cancellation (`DELETE /api/reservations/{id}`).
 4. **Derived Notification Centre (`/#/app/notifications`) & Reading Insights (`/#/app/insights`)**:
    - Review mutually exclusive `overdue:`, `due:`, and valid `ready:` alerts; dismiss one alert and confirm it stays dismissed for the session (`sessionStorage`) without affecting backend state and resets cleanly on logout.
    - Inspect `completedThisYear` completed-loan terminology, category preferences, and update the annual completed-loan goal (`1–100`) and preferred subjects via `PATCH /api/students/me/preferences`; verify recommendations react to saved categories cleanly.
