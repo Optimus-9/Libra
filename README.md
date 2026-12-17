@@ -9,19 +9,23 @@
 
 ## 1. Website Preview
 
-Libra uses an editorial warm-paper (`#F7F6F2`), forest-green (`#263F35`), and muted-ochre (`#B68D57`) interface with bundled `Inter` and `Lora` typography, persistent light/dark themes, and zero clutter or placeholder controls.
+Libra uses an editorial warm-paper (`#F7F6F2`), forest-green (`#263F35`), and muted-ochre (`#B68D57`) light palette paired with a neutral charcoal (`#121312` / `#171917`) dark mode, bundled `Inter` and `Lora` typography, accessible focus-trapped dialogs, and contextual guidance for first-time readers and librarians.
 
 | Landing Page | Student Dashboard & Recommendations |
 |---|---|
-| ![Libra editorial landing page](docs/screenshots/01-landing-page.png) | ![Student workspace dashboard with KPIs and personalized recommendations](docs/screenshots/02-student-dashboard.png) |
+| ![Libra editorial landing page](docs/screenshots/01-landing-page.png) | ![Student workspace dashboard with KPIs and personalized recommendations](docs/screenshots/03-student-dashboard.png) |
 
 | Typo-Tolerant Search (`"Pythn Programing"`) | Student Reservations Queue |
 |---|---|
-| ![Catalogue fuzzy search showing Similar match and shelf location](docs/screenshots/03-catalogue-fuzzy-search.png) | ![Student reservations page with active FIFO queue position](docs/screenshots/05-student-reservations.png) |
+| ![Catalogue fuzzy search showing Similar match and shelf location](docs/screenshots/04-catalogue-fuzzy-search.png) | ![Student reservations page with active FIFO queue position](docs/screenshots/06-student-reservations.png) |
 
 | Circulation Desk | Librarian Analytics |
 |---|---|
-| ![Librarian circulation table showing active checkouts, renew, and return actions](docs/screenshots/08-circulation-management.png) | ![Librarian analytics with 7-day trend and category demand charts](docs/screenshots/09-analytics-charts.png) |
+| ![Librarian circulation table showing active checkouts, renew, and return actions](docs/screenshots/11-circulation-management.png) | ![Librarian analytics with 7-day trend and category demand charts](docs/screenshots/12-analytics-charts.png) |
+
+| Dark Mode — Student Home | Dark Mode — Librarian Overview |
+|---|---|
+| ![Student dashboard in neutral charcoal dark mode](docs/screenshots/13-dark-student-dashboard.png) | ![Librarian dashboard and charts in neutral charcoal dark mode](docs/screenshots/15-dark-librarian-dashboard.png) |
 
 > Browse the complete desktop, dark-mode, and mobile gallery in **[Visual Tour & Screenshots](docs/screenshots/README.md)**.
 
@@ -29,9 +33,10 @@ Libra uses an editorial warm-paper (`#F7F6F2`), forest-green (`#263F35`), and mu
 
 ## 2. Key Features
 
-- **Role-Separated Access Control**: Session-cookie + CSRF authentication (`BCryptPasswordEncoder`) separating `STUDENT` and `LIBRARIAN` capabilities, fortified with a bounded in-memory sliding-window login rate limiter (`429 RATE_LIMITED` + `Retry-After`).
+- **Role-Separated Access Control**: Session-cookie + CSRF authentication (`BCryptPasswordEncoder`) separating `STUDENT` and `LIBRARIAN` capabilities, fortified with a bounded in-memory sliding-window login rate limiter (`429 RATE_LIMITED` + `Retry-After`) and clear email vs. student-code sign-in guidance.
 - **Transactional Circulation Engine**: Atomic book issuing, 14-day due dates (`Asia/Kolkata`), 7-day single loan renewals, overdue fine computation (`₹5` / `500` paise per overdue day), frozen final fines on return, and desk fine settlement.
 - **FIFO Smart Reservations & 48-Hour Holds**: Strict `(createdAt, id)` reservation queueing on unavailable titles, automatic return-to-reservation `READY` allocation, 48-hour expiration reconciliation (`ReservationMaintenanceScheduler` + on-demand checks), and strict inventory reconciliation (`totalCopies == availableCopies + activeLoans + readyReservationHolds`).
+- **Live Catalogue Summary & Shelf Locator**: Authoritative collection availability totals (`GET /api/books/summary` excluding archived counts from non-librarians) and dedicated physical stack coordinates (`Floor · Rack · Shelf`) editable without altering stock counts.
 - **Deterministic Explainable Recommendations**: Pure Java Strategy-pattern recommendation engine (`PersonalizedRecommendation` and `PopularBookRecommendation` cold-start fallback) returning transparent human-readable reason labels.
 - **Typo-Tolerant Catalogue Search**: Optimal String Alignment (OSA) Damerau-Levenshtein matching handling missing letters and adjacent letter swaps across normalized multi-token queries while preserving exact ISBN lookups.
 - **Server-Side Analytics, Notifications & Reading Insights**: Seven-day zero-filled borrowing activity, category popularity, top borrowed titles, derived overdue/due-soon/ready alerts (`GET /api/notifications/me`), and editable annual completed-loan goals.
@@ -375,11 +380,11 @@ See **[`docs/DEMO.md`](docs/DEMO.md)** for the full step-by-step evaluation walk
 
 | Suite / Check | Scope & Condition | Observed Result |
 |---|---|---|
-| **Java Regression Suite & Maven Package** | `.\mvnw.cmd -o "-Daether.syncContext.named.factory=noop" clean package` across 28 JUnit/Mockito/`@WebMvcTest` suites (compiled `--release 21` on local JDK `26.0.2`) | **PASS — 75/75 tests** (`0` failures, `0` errors, `0` skipped) |
+| **Java Regression Suite & Maven Package** | `.\mvnw.cmd -o "-Daether.syncContext.named.factory=noop" clean package` across 28 JUnit/Mockito/`@WebMvcTest` suites (compiled `--release 21` on local JDK `26.0.2`, including `/api/books/summary` tests) | **PASS — 77/77 tests** (`0` failures, `0` errors, `0` skipped) |
 | **Frontend Lint & Production Build** | `npm.cmd run lint` and `npm.cmd run build` | **PASS** — `0` ESLint errors/warnings; `2953` modules bundled |
 | **Live Atlas Concurrency & Transactions (`libra_test`)** | Isolated `Stage2AtlasAcceptance` harness against real Atlas replica set | **PASS — 28/28 checks** (tx rollback, concurrent final copy & slot races, duplicate reservations, partial unique indexes, FIFO allocation, 48h expiry & scheduler cleanup, pickup fulfillment, renewals, `3000`-paise fine settlement persistence, zero inventory drift) |
-| **Live API & Security (`libra_db`)** | Live Spring Boot + Atlas verification | **PASS** — health/DB probes, CSRF, `401`/`403`/`404` JSON errors, `429 RATE_LIMITED` + expiry recovery, zero `passwordHash` leakage, fuzzy search, recommendations, analytics reconciliation |
-| **Browser Responsive & Theme Verification** | Headless Chrome CDP (`1440×900` desktop & `375×812` mobile, light & dark modes) across `libra_db` and `libra_test` modal workflows | **PASS** — zero console errors, zero JS exceptions, zero horizontal overflow |
+| **Live API & Security (`libra_db` & `libra_test`)** | Live Spring Boot + Atlas verification | **PASS** — health/DB probes, CSRF, `401`/`403`/`404` JSON errors, `429 RATE_LIMITED` + expiry recovery, zero `passwordHash` leakage, `/api/books/summary` role-filtered counts, fuzzy search, recommendations, analytics reconciliation |
+| **Browser Responsive & Theme Verification** | Headless Chrome CDP (`1440×900` desktop & `375×812` mobile, light & neutral-charcoal dark modes) across student/librarian workflows | **PASS** — 17 verified screenshots, zero console errors, zero JS exceptions, zero horizontal overflow |
 | **Single-JAR Production Packaging (`default` & `prod`)** | React assets embedded in `BOOT-INF/classes/static/`; executed on `:8080` & `:18090` (`X-Forwarded-Proto: https`) | **PASS** — static assets, `/favicon.svg`, `/api/**`, HashRouter refresh, and `prod` `Secure; HttpOnly; SameSite=Lax` cookies verified |
 | **Cloud Docker Build, Java 21 Runtime & Hosted HTTPS** | Render Free Web Service (Singapore) running `eclipse-temurin:21-jre` (Java `21.0.13.1`), `prod` profile behind HTTPS proxy | **PASS** — 75/75 backend tests passed during Docker build; `/api/health`, `/api/health/db`, `Secure; HttpOnly; SameSite=Lax` cookies, CSRF, desktop/mobile UI, and `401`/`403` guards verified at [https://libra-11dt.onrender.com](https://libra-11dt.onrender.com) |
 
