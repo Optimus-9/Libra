@@ -8,6 +8,11 @@ const FOCUSABLE_SELECTOR =
 function Dialog({ open, onClose, title, description, children, maxWidth = 'max-w-lg' }) {
   const panelRef = useRef(null);
   const previousFocusRef = useRef(null);
+  const onCloseRef = useRef(onClose);
+
+  useEffect(() => {
+    onCloseRef.current = onClose;
+  }, [onClose]);
 
   useEffect(() => {
     if (!open) return undefined;
@@ -28,7 +33,7 @@ function Dialog({ open, onClose, title, description, children, maxWidth = 'max-w
     const handleKey = (e) => {
       if (e.key === 'Escape') {
         e.preventDefault();
-        onClose?.();
+        onCloseRef.current?.();
         return;
       }
       if (e.key === 'Tab' && panelRef.current) {
@@ -52,11 +57,12 @@ function Dialog({ open, onClose, title, description, children, maxWidth = 'max-w
     return () => {
       window.clearTimeout(focusTimer);
       window.removeEventListener('keydown', handleKey);
-      if (previousFocusRef.current && typeof previousFocusRef.current.focus === 'function') {
-        previousFocusRef.current.focus();
+      const previousFocus = previousFocusRef.current;
+      if (previousFocus && previousFocus.isConnected && typeof previousFocus.focus === 'function') {
+        previousFocus.focus();
       }
     };
-  }, [open, onClose]);
+  }, [open]);
 
   if (!open) {
     return null;
