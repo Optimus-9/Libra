@@ -443,3 +443,4 @@ Copy-Item -Path ..\frontend\dist\* -Destination $staticDir -Recurse -Force
 
 - **Sushovan Baksi** ([@Optimus-9](https://github.com/Optimus-9)) — Architecture, core foundation, authentication, catalogue & circulation engine, live MongoDB Atlas recovery, verification integration, and repository finalization
 - **Siddharth** ([@Siddharth65-lky](https://github.com/Siddharth65-lky)) — Intelligent recommendations, typo search, analytics, reservations, renewals, notifications, reading insights, UI polish, and academic documentation
+- **Suraj Sinha** — UI/UX design, interface layout, usability improvements, visual consistency, and user experience refinement
