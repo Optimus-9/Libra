@@ -412,6 +412,13 @@ Copy-Item -Path ..\frontend\dist\* -Destination $staticDir -Recurse -Force
 
 [`Dockerfile`](Dockerfile) and [`.dockerignore`](.dockerignore) provide an optional 3-stage container build (`node:22-alpine`, `eclipse-temurin:21-jdk`, non-root `eclipse-temurin:21-jre`). Before public deployment, restrict MongoDB Atlas Network Access to authorized hosting outbound IPs (never leave temporary development `0.0.0.0/0` rules open). See **[`docs/DEPLOYMENT.md`](docs/DEPLOYMENT.md)**.
 
+### Automated CI/CD & Rollback Workflow
+
+- **Pull Requests & `main` CI ([`.github/workflows/ci.yml`](.github/workflows/ci.yml))**: Runs `npm ci`, ESLint, `tests/dialog-focus-regression.mjs --dev` (React `StrictMode`), `npm run build`, `tests/dialog-focus-regression.mjs` (production bundle), and `./mvnw -B clean package` (77 Java tests + embedded static assets).
+- **Protected Merge & Deployment**: Target `main` via pull requests with required `CI` checks (`Frontend Lint, Build & Dialog Regression` and `Backend Tests & Single-JAR Packaging`), optional GitHub Auto-Merge, and Render **Auto-Deploy: After CI Checks Pass**.
+- **Post-Deploy Verification ([`.github/workflows/post-deploy-verify.yml`](.github/workflows/post-deploy-verify.yml))**: Runs after `CI` succeeds on `main`, verifies the new Render deploy commit (when `RENDER_API_KEY` and `RENDER_SERVICE_ID` GitHub secrets are set) and the newly built Vite entry asset on `https://libra-11dt.onrender.com/`, checks `/api/health` and `/api/health/db`, and runs a headless Chrome smoke test.
+- **Safe Rollback**: Use Render **Rollback to Previous Deploy** and `git revert <commit>` on `main` without rewriting history or modifying production database records.
+
 ---
 
 ## 14. Additional Documentation

@@ -12,12 +12,15 @@ const PORT = MODE === 'dev' ? 5179 : 4179;
 const BASE_URL = `http://127.0.0.1:${PORT}`;
 const CDP_PORT = MODE === 'dev' ? 9236 : 9235;
 
+const NPM_CMD = process.platform === 'win32' ? 'npm.cmd' : 'npm';
+
 const CHROME_CANDIDATES = [
   process.env.CHROME_PATH,
   'C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe',
   'C:\\Program Files (x86)\\Google\\Chrome\\Application\\chrome.exe',
   '/usr/bin/google-chrome',
   '/usr/bin/chromium',
+  '/usr/bin/chromium-browser',
 ].filter(Boolean);
 
 const CHROME_PATH = CHROME_CANDIDATES.find((p) => fs.existsSync(p));
@@ -141,24 +144,23 @@ async function main() {
       ? ['run', 'dev', '--', '--port', String(PORT), '--strictPort', '--host', '127.0.0.1']
       : ['run', 'preview', '--', '--port', String(PORT), '--strictPort', '--host', '127.0.0.1'];
 
-  const server = spawn('npm.cmd', serverArgs, {
+  const server = spawn(NPM_CMD, serverArgs, {
     cwd: FRONTEND_DIR,
-    shell: true,
+    shell: process.platform === 'win32',
+    detached: process.platform !== 'win32',
     stdio: 'ignore',
   });
-  const chrome = spawn(
-    CHROME_PATH,
-    [
-      `--remote-debugging-port=${CDP_PORT}`,
-      `--user-data-dir=${profileDir}`,
-      '--headless=new',
-      '--disable-gpu',
-      '--no-first-run',
-      '--no-default-browser-check',
-      'about:blank',
-    ],
-    { stdio: 'ignore' }
-  );
+  const chromeArgs = [
+    `--remote-debugging-port=${CDP_PORT}`,
+    `--user-data-dir=${profileDir}`,
+    '--headless=new',
+    '--disable-gpu',
+    '--no-first-run',
+    '--no-default-browser-check',
+    ...(process.platform === 'linux' ? ['--no-sandbox', '--disable-setuid-sandbox'] : []),
+    'about:blank',
+  ];
+  const chrome = spawn(CHROME_PATH, chromeArgs, { stdio: 'ignore' });
 
   const consoleErrors = [];
   const pageExceptions = [];
@@ -381,7 +383,10 @@ async function main() {
   } finally {
     try { cdp?.close(); } catch {}
     try { chrome.kill('SIGTERM'); } catch {}
-    try { server.kill('SIGTERM'); } catch {}
+    try {
+      if (process.platform !== 'win32' && server.pid) process.kill(-server.pid, 'SIGTERM');
+      else server.kill('SIGTERM');
+    } catch {}
     try { fs.rmSync(profileDir, { recursive: true, force: true }); } catch {}
   }
 }

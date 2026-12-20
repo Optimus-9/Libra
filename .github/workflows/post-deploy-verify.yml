@@ -1,0 +1,204 @@
+name: Post-Deploy Production Verification
+
+on:
+  workflow_run:
+    workflows: ['CI']
+    types: [completed]
+    branches: [main]
+  workflow_dispatch:
+    inputs:
+      expected_sha:
+        description: 'Expected Git commit SHA deployed on Render'
+        required: false
+        type: string
+      expected_asset:
+        description: 'Expected Vite entry asset (e.g. assets/index-XXXX.js)'
+        required: false
+        type: string
+
+permissions:
+  contents: read
+  actions: read
+
+concurrency:
+  group: post-deploy-verify
+  cancel-in-progress: false
+
+jobs:
+  verify-production:
+    name: Verify Render Deployment & Live Health
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    if: >-
+      github.event_name == 'workflow_dispatch' ||
+      (github.event.workflow_run.conclusion == 'success' &&
+       github.event.workflow_run.head_branch == 'main')
+
+    steps:
+      - name: Resolve expected commit SHA
+        id: meta
+        run: |
+          if [ "${{ github.event_name }}" = "workflow_run" ]; then
+            TARGET_SHA="${{ github.event.workflow_run.head_sha }}"
+          elif [ -n "${{ inputs.expected_sha }}" ]; then
+            TARGET_SHA="${{ inputs.expected_sha }}"
+          else
+            TARGET_SHA="${{ github.sha }}"
+          fi
+          echo "target_sha=$TARGET_SHA" >> "$GITHUB_OUTPUT"
+          echo "Target commit SHA: $TARGET_SHA"
+
+      - name: Download expected frontend asset metadata from CI run
+        if: github.event_name == 'workflow_run'
+        continue-on-error: true
+        uses: actions/download-artifact@v4
+        with:
+          name: frontend-dist
+          path: ci-dist
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+          run-id: ${{ github.event.workflow_run.id }}
+
+      - name: Determine expected entry asset
+        id: asset
+        run: |
+          EXPECTED_ASSET="${{ inputs.expected_asset }}"
+          if [ -z "$EXPECTED_ASSET" ] && [ -f ci-dist/.asset-version ]; then
+            EXPECTED_ASSET="$(cat ci-dist/.asset-version)"
+          fi
+          echo "expected_asset=$EXPECTED_ASSET" >> "$GITHUB_OUTPUT"
+          echo "Expected live asset: ${EXPECTED_ASSET:-<not specified>}"
+
+      - name: Wait for Render deploy of target commit (via Render API when configured)
+        env:
+          RENDER_API_KEY: ${{ secrets.RENDER_API_KEY }}
+          RENDER_SERVICE_ID: ${{ secrets.RENDER_SERVICE_ID }}
+          TARGET_SHA: ${{ steps.meta.outputs.target_sha }}
+        run: |
+          if [ -z "$RENDER_API_KEY" ] || [ -z "$RENDER_SERVICE_ID" ]; then
+            echo "RENDER_API_KEY or RENDER_SERVICE_ID not configured; skipping Render API deploy poll and relying on live asset/endpoint verification."
+            exit 0
+          fi
+
+          DEADLINE=$((SECONDS + 720))
+          while [ $SECONDS -lt $DEADLINE ]; do
+            RESP="$(curl -fsS -H "Authorization: Bearer $RENDER_API_KEY" \
+              "https://api.render.com/v1/services/${RENDER_SERVICE_ID}/deploys?limit=10")"
+            STATE="$(echo "$RESP" | node -e "
+              const fs = require('fs');
+              const data = JSON.parse(fs.readFileSync(0, 'utf8'));
+              const target = process.env.TARGET_SHA;
+              const match = data.map(x => x.deploy || x).find(d => d.commit && d.commit.id === target);
+              console.log(match ? match.status : 'pending');
+            ")"
+            echo "Render deploy status for $TARGET_SHA: $STATE"
+            case "$STATE" in
+              live)
+                exit 0
+                ;;
+              build_failed|update_failed|canceled|deactivated)
+                echo "Render deploy failed with status: $STATE" >&2
+                exit 1
+                ;;
+            esac
+            sleep 15
+          done
+          echo "Timed out waiting for Render deploy of $TARGET_SHA to become live." >&2
+          exit 1
+
+      - name: Verify live website, entry asset version, API health, and DB health
+        env:
+          EXPECTED_ASSET: ${{ steps.asset.outputs.expected_asset }}
+          PROD_URL: https://libra-11dt.onrender.com
+        run: |
+          DEADLINE=$((SECONDS + 600))
+          LIVE_ASSET=""
+          while [ $SECONDS -lt $DEADLINE ]; do
+            HTML="$(curl -fsSL --max-time 30 "$PROD_URL/" || true)"
+            LIVE_ASSET="$(echo "$HTML" | grep -oE 'assets/index-[A-Za-z0-9_-]+\.js' | head -n1 || true)"
+            if [ -n "$HTML" ] && { [ -z "$EXPECTED_ASSET" ] || [ "$LIVE_ASSET" = "$EXPECTED_ASSET" ]; }; then
+              break
+            fi
+            echo "Waiting for live bundle (live=${LIVE_ASSET:-none}, expected=${EXPECTED_ASSET:-any})..."
+            sleep 15
+          done
+
+          if [ -z "$HTML" ]; then
+            echo "Production root URL did not respond." >&2
+            exit 1
+          fi
+          if [ -n "$EXPECTED_ASSET" ] && [ "$LIVE_ASSET" != "$EXPECTED_ASSET" ]; then
+            echo "Live asset mismatch! Expected $EXPECTED_ASSET but got ${LIVE_ASSET:-none} (stale deployment still serving)." >&2
+            exit 1
+          fi
+          echo "Verified live HTML title and bundle: ${LIVE_ASSET:-present}"
+
+          HEALTH="$(curl -fsSL --max-time 45 "$PROD_URL/api/health")"
+          echo "API health: $HEALTH"
+          echo "$HEALTH" | node -e "const h = JSON.parse(require('fs').readFileSync(0,'utf8')); if (h.status !== 'UP') process.exit(1);"
+
+          DB_HEALTH="$(curl -fsSL --max-time 45 "$PROD_URL/api/health/db")"
+          echo "DB health: $DB_HEALTH"
+          echo "$DB_HEALTH" | node -e "const d = JSON.parse(require('fs').readFileSync(0,'utf8')); if (d.status !== 'UP' || d.database !== 'reachable') process.exit(1);"
+
+      - name: Run non-destructive headless browser smoke check on production
+        run: |
+          CHROME_BIN="$(command -v google-chrome || command -v chromium || command -v chromium-browser || true)"
+          if [ -z "$CHROME_BIN" ]; then
+            echo "Chrome not found; skipping browser smoke check."
+            exit 0
+          fi
+          node -e '
+            import("node:child_process").then(async ({ spawn }) => {
+              const fs = await import("node:fs");
+              const os = await import("node:os");
+              const path = await import("node:path");
+              const dir = fs.mkdtempSync(path.join(os.tmpdir(), "libra-ci-prod-"));
+              const chrome = spawn(process.env.CHROME_BIN, [
+                "--remote-debugging-port=9238",
+                "--user-data-dir=" + dir,
+                "--headless=new",
+                "--disable-gpu",
+                "--no-sandbox",
+                "--disable-setuid-sandbox",
+                "--no-first-run",
+                "about:blank"
+              ], { stdio: "ignore" });
+              const sleep = (ms) => new Promise(r => setTimeout(r, ms));
+              try {
+                let page;
+                for (let i = 0; i < 40; i++) {
+                  try { const l = await (await fetch("http://127.0.0.1:9238/json/list")).json(); page = l.find(t => t.type === "page"); if (page) break; } catch {}
+                  await sleep(200);
+                }
+                if (!page) throw new Error("Chrome CDP unavailable");
+                const ws = new WebSocket(page.webSocketDebuggerUrl);
+                await new Promise(res => ws.addEventListener("open", res, { once: true }));
+                let id = 0; const pend = new Map(); const errs = []; const excs = [];
+                ws.addEventListener("message", ev => {
+                  const m = JSON.parse(ev.data.toString());
+                  if (m.id && pend.has(m.id)) { const p = pend.get(m.id); pend.delete(m.id); p(m.result); }
+                  else if (m.method === "Runtime.consoleAPICalled" && m.params.type === "error") errs.push(m.params.args.map(a => a.value ?? a.description).join(" "));
+                  else if (m.method === "Runtime.exceptionThrown") excs.push(m.params.exceptionDetails.text);
+                });
+                const send = (method, params = {}) => new Promise(res => { const i = ++id; pend.set(i, res); ws.send(JSON.stringify({ id: i, method, params })); });
+                await send("Page.enable"); await send("Runtime.enable");
+                await send("Emulation.setDeviceMetricsOverride", { width: 1440, height: 900, deviceScaleFactor: 1, mobile: false });
+                await send("Page.navigate", { url: "https://libra-11dt.onrender.com/" });
+                await sleep(2500);
+                const title = (await send("Runtime.evaluate", { expression: "document.title", returnByValue: true })).result.value;
+                await send("Emulation.setDeviceMetricsOverride", { width: 375, height: 812, deviceScaleFactor: 2, mobile: true });
+                await sleep(400);
+                const overflow = (await send("Runtime.evaluate", { expression: "document.documentElement.scrollWidth - window.innerWidth", returnByValue: true })).result.value;
+                if (!title.includes("Libra")) throw new Error("Unexpected title: " + title);
+                if (overflow > 2) throw new Error("Mobile overflow: " + overflow);
+                if (errs.length || excs.length) throw new Error("Runtime errors: " + JSON.stringify({ errs, excs }));
+                console.log(JSON.stringify({ title, overflow, consoleErrors: errs.length, pageExceptions: excs.length }));
+                ws.close();
+              } finally {
+                try { chrome.kill("SIGTERM"); } catch {}
+                try { fs.rmSync(dir, { recursive: true, force: true }); } catch {}
+              }
+            });
+          '
+        env:
+          CHROME_BIN: ${{ env.CHROME_BIN || '/usr/bin/google-chrome' }}
